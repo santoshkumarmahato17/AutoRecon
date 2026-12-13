@@ -12,7 +12,6 @@ from autorecon import __version__
 from autorecon.core.exceptions import ConfigurationError, StorageError
 from autorecon.reporting.render import CSV_FILES, render_csv, render_html, render_pdf
 from autorecon.reporting.snapshot import REPORT_VERSION
-from autorecon.storage.database import _check_local_drive
 from autorecon.utils.file_manager import resolve_local_path
 
 _MANIFEST = "manifest.json"
@@ -51,11 +50,7 @@ def _pretty_json(value: object) -> bytes:
 
 
 def _directory(path: Path) -> Path:
-    path = path.expanduser()
-    if len(path.drive) == 2:
-        _check_local_drive(path)
     resolved = resolve_local_path(path)
-    _check_local_drive(resolved)
     if not resolved.is_dir():
         raise ConfigurationError("Choose an existing local directory.")
     return resolved

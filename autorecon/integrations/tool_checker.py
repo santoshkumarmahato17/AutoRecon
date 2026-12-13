@@ -8,6 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from autorecon.core.exceptions import StorageError
+from autorecon.utils.file_manager import resolve_local_path
+
 ToolStatus = Literal["Available", "Missing", "Timed out", "Check failed", "Unrecognized"]
 
 _PROJECTDISCOVERY_VERSION = r"^(?:\[INF\]\s+)?Current Version:\s+(v?\d[\w.+-]*)\s*$"
@@ -40,7 +43,9 @@ def _check_tool(
     if executable is None:
         return ToolResult(name, "Missing")
     try:
-        path = Path(executable).resolve(strict=True)
+        path = resolve_local_path(Path(executable))
+        if not path.is_file():
+            return ToolResult(name, "Check failed")
         if os.name == "nt" and path.suffix.lower() != ".exe":
             return ToolResult(name, "Unrecognized")
         result = subprocess.run(
@@ -58,7 +63,7 @@ def _check_tool(
         return ToolResult(name, "Timed out")
     except subprocess.CalledProcessError:
         return ToolResult(name, "Check failed")
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, StorageError):
         return ToolResult(name, "Check failed")
 
     version = re.search(pattern, f"{result.stdout}\n{result.stderr}", re.MULTILINE)
@@ -71,6 +76,12 @@ def _find_on_path(command: str) -> str | None:
     """Search absolute PATH entries without implicitly searching the working directory."""
     for entry in os.get_exec_path():
         directory = Path(entry)
-        if directory.is_absolute() and (executable := shutil.which(str(directory / command))):
+        if not directory.is_absolute():
+            continue
+        try:
+            directory = resolve_local_path(directory)
+        except StorageError:
+            continue
+        if executable := shutil.which(str(directory / command)):
             return executable
     return None

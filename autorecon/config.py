@@ -29,6 +29,7 @@ from autorecon.utils.evidence_file import DEFAULT_EVIDENCE_RECORD_BYTES, MAX_INP
 from autorecon.utils.file_manager import resolve_local_path
 
 DEFAULT_CONFIG = Path("config/default.yaml")
+MAX_CONFIG_BYTES = 64 * 1024
 NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
@@ -133,7 +134,11 @@ def _read_yaml(path: Path, *, required: bool) -> dict[str, object]:
         path = resolve_local_path(path)
         if not S_ISREG(path.stat().st_mode):
             raise ConfigurationError("The configuration path must point to a regular file.")
-        content = path.read_text(encoding="utf-8")
+        with path.open("rb") as stream:
+            data = stream.read(MAX_CONFIG_BYTES + 1)
+        if len(data) > MAX_CONFIG_BYTES:
+            raise ConfigurationError("The configuration file exceeds 64 KiB.")
+        content = data.decode("utf-8")
     except FileNotFoundError:
         if not required:
             return {}

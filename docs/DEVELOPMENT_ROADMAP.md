@@ -10,11 +10,11 @@ The original roadmap consists of 12 phases numbered 0 through 11. Phase names pr
 | 3 | Target validation and authorization | Offline scope revisions, evidence review, and audit implemented. Live DNS and transport enforcement remain pending. |
 | 4 | Subdomain enumeration | Partial. Scope-checked import of supplied hostname records is implemented. Automated discovery is unavailable. |
 | 5 | Live host detection | Partial. Scope-checked import of supplied HTTP observations is implemented. Live probing is unavailable. |
-| 6 | Port scanning | Planned. A command placeholder and local tool version check exist. |
-| 7 | Directory discovery | Planned. A command placeholder validates an HTTP or HTTPS URL locally. |
+| 6 | Port scanning | Offline import of supplied TCP port observations. See the [Phase 6B audit](PHASE_6B_AUDIT.md). |
+| 7 | Directory discovery | Offline import of supplied path observations. See the [Phase 7 audit](PHASE_7_AUDIT.md). |
 | 8 | Multithreaded execution | Bounded, ordered processing for local evidence imports is implemented. See the [Phase 8 audit](PHASE_8_AUDIT.md). |
 | 9 | Database and scan history | Local database management and assessment history. See the [Phase 9 audit](PHASE_9_AUDIT.md) for implementation and verification status. |
 | 10 | Reporting system | Offline assessment exports in JSON, CSV, HTML, and PDF. See the [Phase 10 audit](PHASE_10_AUDIT.md). |
-| 11 | Testing and GitHub release | Planned. Offline tests already accompany implemented phases. |
+| 11 | Testing and GitHub release | Local release candidate preparation and verification. See the [Phase 11 audit](PHASE_11_AUDIT.md). |
 
 The [security requirements](SECURITY.md) and [testing plan](TESTING.md) record the Phase 3 design and its offline acceptance checks.

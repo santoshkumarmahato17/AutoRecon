@@ -86,6 +86,10 @@ See the [database management audit](docs/PHASE_9_AUDIT.md) for the capability in
 
 See the [Phase 10 audit](docs/PHASE_10_AUDIT.md).
 
+## Phase 11
+
+See the [release readiness audit](docs/PHASE_11_AUDIT.md), [operator guide](docs/OPERATOR_GUIDE.md), and [release notes](docs/RELEASE_NOTES.md).
+
 ## Pending
 
 - [ ] Reconcile the scaffold against the Phase 0 specifications when those files are available.

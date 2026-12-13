@@ -1,0 +1,10 @@
+include README.md CHANGELOG.md CONTRIBUTING.md SECURITY.md
+include requirements.txt config/default.yaml
+recursive-include docs *.md
+recursive-include scripts *.py
+recursive-include tests *.py
+include dashboard/index.html dashboard/package.json dashboard/package-lock.json
+include dashboard/playwright.config.ts dashboard/tsconfig.json dashboard/vite.config.ts
+recursive-include dashboard/src *.css *.ts *.tsx
+recursive-include dashboard/tests *.mjs *.ts
+global-exclude *.py[cod] *.sqlite* *.db *.db-* *.log *.pem *.key .env .env.*

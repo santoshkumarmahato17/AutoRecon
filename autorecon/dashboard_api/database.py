@@ -1,7 +1,5 @@
 """Open verified local SQLite files using a select-only connection."""
 
-import ctypes
-import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -83,14 +81,6 @@ _FUNCTIONS = {
 }
 
 
-def _windows_remote_drive(path: Path) -> bool:
-    if str(path).startswith(("\\\\", "//")):
-        return True
-    if os.name != "nt":
-        return False
-    return ctypes.windll.kernel32.GetDriveTypeW(path.absolute().anchor) == 4
-
-
 def _authorize(
     code: int,
     detail: str | None,
@@ -122,11 +112,7 @@ class ReadOnlyDatabase:
         if path is None:
             return
         try:
-            if _windows_remote_drive(path.expanduser()):
-                return
-            resolved = resolve_local_path(path)
-            if not _windows_remote_drive(resolved):
-                self._path = resolved
+            self._path = resolve_local_path(path)
         except (StorageError, OSError, RuntimeError, ValueError):
             return
 

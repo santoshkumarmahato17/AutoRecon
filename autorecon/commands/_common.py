@@ -113,7 +113,9 @@ def prepare_evidence_import(
         raise ConfigurationError("Choose a local evidence file with --input.")
     validate_source_label(source)
     database = require_local_file(scope_db)
-    ScopeReview(database, read_only=True).validate_hostname_parent(assessment_id, parent)
+    ScopeReview(database, read_only=True).validate_hostname_parent(
+        assessment_id, parent, dry_run=dry_run
+    )
     if input_file is not None and dry_run:
         require_local_file(input_file)
     return database, assessment_id

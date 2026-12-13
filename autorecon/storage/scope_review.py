@@ -351,6 +351,7 @@ class ScopeReview:
 
     def validate_target(self, assessment_id: UUID, target: str) -> int:
         """Validate target scope offline and return the pinned revision number."""
+        self._require_rollback_journal()
         with self._connection() as connection:
             revision = self._assessment_revision(connection, assessment_id)
             require_active_assessment(connection, assessment_id)
@@ -398,8 +399,12 @@ class ScopeReview:
             assessment_id, "redirect", lambda policy: policy.redirect(source, location, answers)
         )
 
-    def validate_hostname_parent(self, assessment_id: UUID, parent: str) -> None:
+    def validate_hostname_parent(
+        self, assessment_id: UUID, parent: str, *, dry_run: bool = False
+    ) -> None:
         """Check an import's base domain and assessment without writing an audit event."""
+        if dry_run:
+            self._require_rollback_journal()
         with self._connection() as connection:
             revision = self._assessment_revision(connection, assessment_id)
             require_active_assessment(connection, assessment_id)
@@ -924,9 +929,7 @@ class ScopeReview:
         except OSError:
             raise StorageError("The scope review database could not be read.") from None
         if not header.startswith(b"SQLite format 3\x00") or header[18:20] != b"\x01\x01":
-            raise StorageError(
-                "Evidence import dry run requires a rollback-journal SQLite database."
-            )
+            raise StorageError("Offline dry run requires a rollback-journal SQLite database.")
 
     @staticmethod
     def _save_http_observation(
@@ -1102,6 +1105,7 @@ class ScopeReview:
             with closing(sqlite3.connect(database, uri=read_only)) as connection, connection:
                 connection.row_factory = sqlite3.Row
                 connection.execute("PRAGMA foreign_keys = ON")
+                connection.execute("PRAGMA trusted_schema = OFF")
                 if write:
                     connection.execute("BEGIN IMMEDIATE")
                 read_schema_version(connection)
