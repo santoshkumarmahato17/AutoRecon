@@ -335,28 +335,51 @@ npm.cmd --prefix dashboard run test:browser
 
 Contributions that preserve AutoRecon's offline scope boundaries, audit guarantees, and read-only dashboard architecture are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/RULES.md](docs/RULES.md) for the complete ruleset.
 
-### 1. Set Up Your Environment
+### 1. Fork, Clone, and Create a Branch
 
-1. Fork and clone the repository.
-2. Create a Python `3.12` virtual environment and install all development and dashboard dependencies:
+1. Fork `https://github.com/santoshkumarmahato17/AutoRecon` on GitHub and clone your fork locally:
+   ```powershell
+   git clone https://github.com/<your-username>/AutoRecon.git
+   cd AutoRecon
+   ```
+2. Create a descriptive feature or fix branch from the target base branch:
+   ```powershell
+   git checkout -b feat/short-description
+   ```
+
+### 2. Set Up Your Environment
+
+1. Create a Python `3.12` virtual environment and install all development and dashboard dependencies:
    ```powershell
    py -3.12 -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
-3. If working on the frontend, install locked npm dependencies:
+2. If working on the frontend, install locked npm dependencies:
    ```powershell
    npm.cmd --prefix dashboard ci
    ```
 
-### 2. Core Engineering Rules
+### 3. Pick an Area & Respect Layer Boundaries
+
+| Contribution Area | Where to Edit | Related Tests & Docs |
+|---|---|---|
+| **CLI & Settings** | [autorecon/cli.py](autorecon/cli.py), [autorecon/config.py](autorecon/config.py), `autorecon/commands/` | [tests/test_cli.py](tests/test_cli.py), [tests/test_config.py](tests/test_config.py) |
+| **Scope Policy & Evidence Models** | [autorecon/core/scope.py](autorecon/core/scope.py), `autorecon/models/`, `autorecon/modules/` | [tests/test_scope_review.py](tests/test_scope_review.py), [docs/API_DESIGN.md](docs/API_DESIGN.md) |
+| **SQLite Storage & Maintenance** | [autorecon/storage/](autorecon/storage/scope_review.py) | [tests/test_database_management.py](tests/test_database_management.py), [docs/DATABASE.md](docs/DATABASE.md) |
+| **Report Rendering & Export** | `autorecon/reporting/` | [tests/test_reporting.py](tests/test_reporting.py) |
+| **Read-Only Dashboard API** | `autorecon/dashboard_api/` | [tests/test_dashboard_api.py](tests/test_dashboard_api.py), [docs/DASHBOARD_API.md](docs/DASHBOARD_API.md) |
+| **Dashboard UI & CSV Export** | `dashboard/src/`, `dashboard/tests/` | `dashboard/src/**/*.test.ts*`, [docs/DASHBOARD_DESIGN.md](docs/DASHBOARD_DESIGN.md) |
+| **Documentation & Tests** | `docs/`, `tests/` | [docs/TESTING.md](docs/TESTING.md), [docs/RULES.md](docs/RULES.md) |
+
+### 4. Core Engineering Rules
 
 - **Keep layers separated:** CLI presentation (`commands/`), policy (`core/`), validation (`models/`), persistence (`storage/`), reporting (`reporting/`), and the read-only API (`dashboard_api/`) each own distinct responsibilities.
 - **Preserve offline & scope safety:** Never introduce live target network calls, unpinned scope lookups, or writable SQLite connections in `dashboard_api`. Keep external subprocess arguments as arrays with timeouts and stripped environments.
 - **Protect sensitive data:** Never commit real assessment evidence, `.sqlite3` databases, logs, credentials, or `.env` files. Redact sensitive values in CLI output, API errors, and audit records.
-- **Use synthetic fixtures:** All tests must use disposable databases and synthetic data, and remain runnable completely offline.
+- **Use synthetic fixtures:** Add focused tests for both expected behavior and failure/rejection paths using disposable databases and synthetic data that run completely offline.
 - **Manage dependencies carefully:** Update dependencies one at a time, review `pyproject.toml` ranges or `dashboard/package-lock.json` diffs, and re-run `pip check` and affected tests.
 
-### 3. Verify Before Opening a Pull Request
+### 5. Verify, Commit, and Open a Pull Request
 
 Run all Python and (if applicable) dashboard checks before committing:
 
@@ -370,12 +393,12 @@ npm.cmd --prefix dashboard test
 npm.cmd --prefix dashboard run build
 ```
 
-When submitting a PR, include:
+Commit only your intended source/doc/test changes (never logs, `.venv/`, `results/`, or local databases), push your branch to your fork, and open a Pull Request that includes:
 - A clear summary of the change and why it is needed
 - Expected behavior and edge cases covered
-- Test commands and results observed locally
+- Exact test commands and results observed locally
 
-### 4. Reporting Security Issues
+### 6. Reporting Security Issues
 
 Do **not** open public GitHub issues for security vulnerabilities. Follow [SECURITY.md](SECURITY.md) to report issues privately with synthetic reproduction steps, affected version, and OS details.
 
