@@ -1,6 +1,5 @@
 """Local AutoRecon database maintenance and recovery."""
 
-import ctypes
 import os
 import sqlite3
 from collections.abc import Callable, Iterator
@@ -41,20 +40,14 @@ def read_schema_version(connection: sqlite3.Connection) -> int:
     return version
 
 
-def _check_local_drive(path: Path) -> None:
-    if os.name == "nt" and ctypes.windll.kernel32.GetDriveTypeW(path.absolute().anchor) == 4:
-        raise ConfigurationError("Database operations require a local drive.")
-
-
 def _local_path(path: Path, *, destination: bool = False) -> Path:
     path = path.expanduser()
-    if str(path).startswith(("\\\\", "//")):
-        raise ConfigurationError("Database operations require a local path.")
-    _check_local_drive(path)
+    try:
+        resolved = resolve_local_path(path)
+    except StorageError:
+        raise ConfigurationError("Database operations require a local path.") from None
     if destination and path.is_symlink():
         raise ConfigurationError("Choose a database destination without a symbolic link.")
-    resolved = resolve_local_path(path)
-    _check_local_drive(resolved)
     if destination:
         if not resolved.parent.is_dir():
             raise ConfigurationError("The destination parent must be an existing directory.")
