@@ -71,6 +71,21 @@ See the [bounded offline evidence audit](docs/PHASE_8_AUDIT.md) for limits, tran
 - [x] Integrate the shared pipeline with hostname, HTTP, port, and directory evidence imports.
 - [x] Keep database persistence and audit decisions on the caller thread in one transaction.
 
+## Phase 9
+
+See the [database management audit](docs/PHASE_9_AUDIT.md) for the capability inventory, command examples, migration, provenance, and retention.
+
+- [ ] Verify the explicit schema migration, integrity checks, backup, and guarded restore.
+- [ ] Verify owner-scoped assessment lifecycle, history, and cleanup.
+- [ ] Verify transactional import history, evidence linkage, and exact retries.
+
+## Phase 10
+
+- [x] Export an owner-authorized assessment snapshot as JSON, CSV, HTML, and PDF.
+- [x] Verify local report bundles and document coverage, classification, and redaction.
+
+See the [Phase 10 audit](docs/PHASE_10_AUDIT.md).
+
 ## Pending
 
 - [ ] Reconcile the scaffold against the Phase 0 specifications when those files are available.

@@ -1,5 +1,8 @@
 # Security requirements
 
+Offline report exports enforce operator ownership and pinned assessment scope. Report fields
+are projected and redacted, with format-specific escaping. See the [reporting audit](PHASE_10_AUDIT.md).
+
 ## Current behavior
 
 Assessment commands are offline syntax and configuration checks. `tools` invokes fixed local version commands with timeouts and a limited child environment. Target text is absent from those command arguments. Configuration display redacts custom text and paths. Debug output shows exception categories and code locations.
@@ -52,5 +55,9 @@ The `directories import` command requires explicit acknowledgment and an active 
 Accepted directory evidence retains the original URL and path, so treat the scope database as sensitive. The CLI summarizes decisions without showing record bodies. Audit events store the decision and assessment binding without URL, path, provenance, or response metadata. Evidence references are opaque labels. The importer opens no referenced artifacts and makes no DNS, HTTP, socket, or subprocess calls. See the [Phase 7 format and limitations](PHASE_7_AUDIT.md).
 
 The bounded import pipeline limits input bytes, records, workers, and outstanding work before processing additional records. Workers perform offline record validation and receive no SQLite connection. The caller retains the pinned approval, ordered duplicate decisions, writes, and redacted audit. Input limits and unexpected worker failures abort the batch without exposing the evidence text. See the [Phase 8 resource and failure behavior](PHASE_8_AUDIT.md).
+
+Phase 9 history and lifecycle commands check the assessment's recorded operator and require explicit acknowledgement. The operator UUID remains a local identity assertion. Restrict access to the SQLite file and backup artifacts through filesystem permissions. An assessment must still be active under its pinned approval before new evidence can be committed. A batch fingerprint detects retries and provides no source authentication.
+
+Local database management keeps migration and recovery explicit. Restore validates the recovery snapshot and requires confirmation before replacing an existing destination. Cleanup previews eligible old, transient audit records and protects evidence, active assessments, lifecycle history, and provenance-linked records. Dashboard requests retain read-only access. See the [Phase 9 audit](PHASE_9_AUDIT.md).
 
 See [testing](TESTING.md) for offline policy acceptance fixtures and the [database design](DATABASE.md) for stored fields.

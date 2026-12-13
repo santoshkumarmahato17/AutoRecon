@@ -1,5 +1,8 @@
 # AutoRecon architecture
 
+The [reporting subsystem](PHASE_10_AUDIT.md) reads one authorized SQLite snapshot and releases
+the transaction before rendering. JSON, CSV, HTML, and PDF consume the same representation.
+
 ## Implemented components
 
 Both entry points load the same Typer application. The root callback prints the Rich startup screen and prepares local directories when invoked without a subcommand. Commands share configuration resolution and error presentation. Assessment command placeholders perform local validation. The external tool checker is isolated in its own module and invokes local version commands.
@@ -22,6 +25,8 @@ flowchart TD
     PortImport --> ScopeReview
     Commands --> DirectoryImport["Local directory evidence import"]
     DirectoryImport --> ScopeReview
+    Commands --> Database["Local database management and history"]
+    Database --> ScopeReview
     Commands --> Tools["Local executable version checks"]
     Commands --> Errors["Exit code and diagnostic presentation"]
 ```
@@ -71,3 +76,9 @@ Dry runs open SQLite read-only. A real import writes new observations and redact
 The import commands stream local evidence into a shared ordered processing stage. Hostname validation and JSON record parsing can use a bounded thread pool. One worker runs the same operations directly. The queue counts both running tasks and results still waiting for the caller. The caller consumes results in input order and pulls additional records only as capacity becomes available.
 
 The caller owns scope approval, database-dependent decisions, duplicate handling, observation writes, and redacted audit writes. Each real import still uses one SQLite transaction. Input or worker failures unwind it with any queued work cancelled. Existing dry-run behavior is preserved for each command. See the [Phase 8 audit](PHASE_8_AUDIT.md).
+
+## Database management and assessment history
+
+The existing assessment row remains the authoritative link between an assessment UUID and its pinned scope revision. Phase 9 adds lifecycle and import history to that local database. The scope repository checks lifecycle state on the same connection and within the same write transaction that commits evidence. Validation workers continue to process bounded records without SQLite access. This keeps lifecycle transitions, observation rows, import summaries, and audit decisions consistent with the assessment binding.
+
+Database administration uses the existing Typer application and explicit local operations. Read-only inspection does not run migrations. Backups use SQLite snapshots. Restore requires an explicit command and protects an existing destination. The dashboard retains its read-only API and does not expose database administration. See the [Phase 9 audit](PHASE_9_AUDIT.md) and [database design](DATABASE.md).

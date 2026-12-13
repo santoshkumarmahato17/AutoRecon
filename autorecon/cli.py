@@ -8,7 +8,16 @@ from typer.core import TyperGroup
 
 from autorecon import __version__
 from autorecon.banner import show_startup
-from autorecon.commands import config, directories, ports, preflight, records
+from autorecon.commands import (
+    assessment_history,
+    config,
+    database,
+    directories,
+    ports,
+    preflight,
+    records,
+    reports,
+)
 from autorecon.commands._common import (
     CLIOptions,
     ConfigOption,
@@ -35,8 +44,10 @@ app.add_typer(ports.app, name="ports")
 app.add_typer(directories.app, name="directories")
 app.command("tools")(tools)
 app.add_typer(config.app, name="config")
+assessment_history.register(database.app)
+app.add_typer(database.app, name="db")
 app.command("history")(records.history)
-app.command("report")(records.report)
+app.add_typer(reports.app, name="report")
 
 
 @app.command()

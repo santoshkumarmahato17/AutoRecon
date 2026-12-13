@@ -119,8 +119,8 @@ def save_directory_observation(
     item: DirectoryObservation,
     location: tuple[str, str, str],
     imported_at: str,
-) -> None:
-    connection.execute(
+) -> int | None:
+    return connection.execute(
         """INSERT INTO directory_observations (
             assessment_id, scope_revision, hostname, normalized_url, normalized_path,
             original_url, original_path, reported_status_code, reported_content_length,
@@ -141,4 +141,4 @@ def save_directory_observation(
             item.source,
             item.evidence_ref,
         ),
-    )
+    ).lastrowid

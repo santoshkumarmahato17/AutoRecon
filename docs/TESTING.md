@@ -1,5 +1,8 @@
 # AutoRecon testing plan
 
+Phase 10 reporting tests cover owner and assessment isolation, database immutability, report
+integrity, HTML and PDF escaping, CSV formulas, long text, and rendering failure cleanup.
+
 ## Verified baseline
 
 The Phase 2 verification on Windows with Python 3.12.10 recorded 64 passing offline tests, successful Ruff lint and formatting checks, and a successful dependency check.
@@ -23,6 +26,8 @@ The Phase 6B tests in `tests/test_port_observation_import.py` cover local JSON L
 The Phase 7 tests in `tests/test_directory_observation_import.py` cover scoped directory imports, strict JSON Lines validation, URL and path ambiguity, missing and reported statuses, provenance, duplicates, dry-run database hashes, audit redaction, rollback, assessment isolation, and guards against DNS, HTTP, socket, and subprocess calls.
 
 The Phase 8 checks in `tests/test_evidence_concurrency.py` and `tests/test_evidence_file.py` exercise bounded submission, input ordering, cancellation of queued work, streamed file limits, and sanitized failures. The existing evidence suites continue to cover authorization, the pinned scope, redacted audit, and atomic rollback. The [Phase 8 audit](PHASE_8_AUDIT.md) records the repeatable synthetic import benchmark.
+
+Phase 9 checks use disposable databases for migrations, integrity, SQLite snapshots, recovery, assessment lifecycle, scoped history, audit cleanup, and import retries. Dry-run and verification tests check that the database remains unchanged. Use temporary files for restore tests. See the [Phase 9 audit](PHASE_9_AUDIT.md) for verification results.
 
 Run these checks with the project virtual environment active.
 

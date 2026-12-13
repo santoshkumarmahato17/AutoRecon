@@ -13,8 +13,8 @@ The original roadmap consists of 12 phases numbered 0 through 11. Phase names pr
 | 6 | Port scanning | Planned. A command placeholder and local tool version check exist. |
 | 7 | Directory discovery | Planned. A command placeholder validates an HTTP or HTTPS URL locally. |
 | 8 | Multithreaded execution | Bounded, ordered processing for local evidence imports is implemented. See the [Phase 8 audit](PHASE_8_AUDIT.md). |
-| 9 | Database and scan history | Planned. SQLite, durable history, and resume behavior remain pending. |
-| 10 | Reporting system | Planned. CLI report arguments are validated. HTML, Markdown, and JSON export remain pending. |
+| 9 | Database and scan history | Local database management and assessment history. See the [Phase 9 audit](PHASE_9_AUDIT.md) for implementation and verification status. |
+| 10 | Reporting system | Offline assessment exports in JSON, CSV, HTML, and PDF. See the [Phase 10 audit](PHASE_10_AUDIT.md). |
 | 11 | Testing and GitHub release | Planned. Offline tests already accompany implemented phases. |
 
 The [security requirements](SECURITY.md) and [testing plan](TESTING.md) record the Phase 3 design and its offline acceptance checks.

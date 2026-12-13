@@ -10,6 +10,7 @@ from stat import S_ISREG
 
 from autorecon.core.exceptions import StorageError
 from autorecon.dashboard_api.errors import DatabaseStatus, DatabaseUnavailable
+from autorecon.storage.database import read_schema_version
 from autorecon.utils.file_manager import resolve_local_path
 
 _KEYS = {
@@ -157,6 +158,10 @@ class ReadOnlyDatabase:
                 ):
                     raise DatabaseUnavailable("incompatible")
                 conn.execute("BEGIN")
+                try:
+                    read_schema_version(conn)
+                except StorageError:
+                    raise DatabaseUnavailable("incompatible") from None
                 self._verify_schema(conn)
                 conn.set_authorizer(_authorize)
                 yield conn
