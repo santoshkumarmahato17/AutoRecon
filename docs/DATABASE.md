@@ -1,6 +1,9 @@
-# Proposed SQLite data model
+# SQLite data model
 
-Phase 3 uses a local SQLite store for offline scope review. The wider assessment repository, migrations, and reporting storage remain planned for Phase 9 and later.
+Phase 10 report collection uses a read transaction. Report bundles and digests are local files,
+and generating a report requires no schema changes. See the [reporting audit](PHASE_10_AUDIT.md).
+
+AutoRecon stores approvals, assessment bindings, locally supplied evidence, history, and audit decisions in SQLite. The wider scan and reporting schema remains proposed.
 
 ## Phase 3 scope review storage
 
@@ -10,7 +13,7 @@ Phase 3 uses a local SQLite store for offline scope review. The wider assessment
 | `scope_assessments` | Assessment UUID and a required reference to the approved scope revision. Existing bindings stay fixed when a new revision is approved. |
 | `audit_events` | Event ID, UTC timestamp, kind, optional scope and assessment references, decision, reason code, and optional cleanup count. Index timestamps for retention. Raw evidence is excluded. |
 
-Approval and revision writes are transactional with their audit events. Retention defaults to 90 days. Explicit cleanup deletes only older audit events, returns the affected count, and writes its audit entry in the deletion transaction. It preserves scope revisions and assessment bindings.
+Approval and revision writes are transactional with their audit events. Retention defaults to 90 days. Legacy databases use the existing audit cleanup behavior. Version 1 adds owner-scoped cleanup with a read-only preview and protects records linked to the assessment history.
 
 DNS failure, timeout, missing answers, invalid evidence, and an address outside scope have distinct audit reason codes. Peer events distinguish invalid or unapproved destination evidence, a mismatch, and an unverifiable peer. Raw A/AAAA values, selected addresses, observed peer addresses, URLs, and resolver diagnostics are excluded from these events. The event schema is unchanged. If the write fails, the review reports a storage error instead of returning a decision.
 
@@ -27,7 +30,7 @@ The two tables are added to existing databases when opened for writes. Repeated 
 
 `http_observations` appends an observation ID, assessment UUID, hostname, scheme, standard port, reported outcome, optional status and error category, optional final origin, observed and imported times, source label, and bounded metadata. A foreign key requires a previously accepted hostname in the same assessment. The assessment provides the immutable scope revision. The assessment and observation times form the retrieval index. The table is added when a scope database opens for writes.
 
-Reimporting a record appends a historical observation. Existing records are preserved. Import and audit writes share one transaction. Rejected records leave audit reasons only. Full URLs and raw DNS and peer evidence are excluded from both the table and the audit log.
+Distinct import batches may append another historical observation for the same reported HTTP record. Version 1 suppresses exact batch retries. Existing records are preserved. Import and audit writes share one transaction. Rejected records leave audit reasons only. Full URLs and raw DNS and peer evidence are excluded from both the table and the audit log.
 
 ## Imported port evidence
 
@@ -40,6 +43,16 @@ The observation identity includes the assessment and revision, canonical target,
 `directory_observations` stores the assessment UUID, pinned scope revision, canonical hostname or IP address, original and normalized URL and path, optional reported status code, optional reported content length, optional media type, reported classification, UTC observation and import times, source label, and optional evidence reference. A foreign key ties the row to the selected assessment and its pinned revision.
 
 The first nonempty real import adds the table to an existing scope database inside the import transaction. An exact repeat for the same assessment and revision, with the same observation time in UTC, leaves the existing row and import timestamp intact. Distinct evidence appends to the history. Evidence rows and redacted audit decisions commit or roll back together. Dry runs create neither the table nor any records. See the [Phase 7 format](PHASE_7_AUDIT.md).
+
+## Schema version, lifecycle, and import history
+
+The latest schema is version 1 in SQLite's `user_version`. Version 0 denotes the legacy local schema. The `db migrate` command upgrades the schema in a transaction, without reassigning assessment identifiers or reinterpreting existing observations. Inspection, import dry runs, and dashboard reads never migrate the schema.
+
+Lifecycle state remains separate from the pinned scope binding. A version 1 assessment starts active, then may be completed or cancelled, then archived. The scope revision provides the owner. Completion, cancellation, and archival preserve observations and deny further evidence imports.
+
+New version 1 imports store a batch identifier and summary alongside the existing evidence and audit tables. Newly persisted observations and per-record decisions reference the batch. Older records retain their current provenance without a batch reference. An exact retry is identified by the ordered, length-prefixed UTF-8 record fingerprint plus the assessment, pinned revision, evidence type, and applicable import options. A distinct batch retains each existing per-evidence duplicate rule. Evidence, batch summary, and audit writes are transactional.
+
+History queries use bounded pages and scope results to the recorded operator. The original authorization audit gives assessment creation time when available. Verification uses SQLite checks without rewriting data. See the [Phase 9 audit](PHASE_9_AUDIT.md) for backup, recovery, cleanup, and command details.
 
 ## Proposed general assessment tables and relationships
 

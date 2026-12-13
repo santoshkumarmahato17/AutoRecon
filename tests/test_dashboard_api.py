@@ -23,6 +23,7 @@ from autorecon.dashboard_api import main
 from autorecon.dashboard_api.config import DEFAULT_PORT, HOST, DashboardConfig
 from autorecon.dashboard_api.database import ReadOnlyDatabase
 from autorecon.dashboard_api.schemas import utc_text
+from autorecon.storage.database import DATABASE_VERSION, migrate_database
 from autorecon.storage.scope_review import RevisionReason, ScopeReview
 
 BASE = f"http://{HOST}:{DEFAULT_PORT}"
@@ -198,6 +199,25 @@ def test_missing_wal_and_incompatible_databases_are_not_changed(tmp_path: Path) 
         with make_client(wal) as client:
             assert client.get("/api/health").json()["database_status"] == "incompatible"
         assert [sha256(file.read_bytes()).digest() for file in files] == before
+
+
+def test_dashboard_accepts_migrated_evidence_and_rejects_future_versions(
+    evidence: Evidence,
+) -> None:
+    migrate_database(evidence.path)
+    original = evidence.path.read_bytes()
+    with make_client(evidence.path) as client:
+        assert client.get("/api/health").json()["database_status"] == "ready"
+        assert client.get("/api/assessments").status_code == 200
+    assert evidence.path.read_bytes() == original
+
+    with closing(sqlite3.connect(evidence.path)) as conn, conn:
+        conn.execute(f"PRAGMA user_version={DATABASE_VERSION + 1}")
+    future = evidence.path.read_bytes()
+    with make_client(evidence.path) as client:
+        assert client.get("/api/health").json()["database_status"] == "incompatible"
+        assert client.get("/api/assessments").status_code == 503
+    assert evidence.path.read_bytes() == future
 
 
 def test_malformed_and_unreadable_paths_are_redacted(

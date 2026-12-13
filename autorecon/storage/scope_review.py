@@ -52,6 +52,8 @@ from autorecon.models.port_observations import (
     parse_port_observation,
 )
 from autorecon.modules.hosts.service import parse_http_observation, review_http_observation
+from autorecon.storage.assessment_history import require_active_assessment
+from autorecon.storage.database import read_schema_version
 from autorecon.storage.directory_observations import (
     create_directory_table,
     directory_location,
@@ -59,6 +61,7 @@ from autorecon.storage.directory_observations import (
     directory_target,
     save_directory_observation,
 )
+from autorecon.storage.import_history import ImportBatch, start_import_batch
 from autorecon.utils.evidence_concurrency import (
     DEFAULT_EVIDENCE_QUEUE,
     DEFAULT_EVIDENCE_WORKERS,
@@ -350,6 +353,7 @@ class ScopeReview:
         """Validate target scope offline and return the pinned revision number."""
         with self._connection() as connection:
             revision = self._assessment_revision(connection, assessment_id)
+            require_active_assessment(connection, assessment_id)
             _require_active_approval(revision, _utc(self._clock()))
             decision = ScopePolicy(revision.rules).target(target)
             if decision.reason == "invalid_target":
@@ -398,6 +402,7 @@ class ScopeReview:
         """Check an import's base domain and assessment without writing an audit event."""
         with self._connection() as connection:
             revision = self._assessment_revision(connection, assessment_id)
+            require_active_assessment(connection, assessment_id)
             self._hostname_policy(revision, parent, _utc(self._clock()))
 
     def import_hostnames(
@@ -420,16 +425,25 @@ class ScopeReview:
         accepted = rejected = duplicates = 0
         with self._connection(write=True) as connection, ExitStack() as tasks:
             revision = self._assessment_revision(connection, assessment_id)
+            require_active_assessment(connection, assessment_id)
             now = _utc(self._clock())
             parent, policy = self._hostname_policy(revision, parent, now)
             self._initialize_import_schema(connection)
             batch = _bounded_batch(
                 hostnames, MAX_HOSTNAME_ROWS, f"Hostname input exceeds {MAX_HOSTNAME_ROWS} records."
             )
+            history = start_import_batch(
+                connection,
+                assessment_id,
+                revision.revision,
+                "hostname",
+                _timestamp(now),
+                {"source": source, "parent": parent, "max_accepted": max_accepted},
+            )
             results = tasks.enter_context(
                 ordered_evidence_map(
                     lambda item: (item, self._hostname_decision(parent, item, policy)),
-                    batch,
+                    history.records(batch) if history else batch,
                     workers=workers,
                     queue_size=queue_size,
                 )
@@ -444,24 +458,29 @@ class ScopeReview:
                         source,
                         now,
                         allow_new=accepted < max_accepted,
+                        history=history,
                     )
                 accepted += reason == "accepted"
                 duplicates += reason == "duplicate"
                 rejected += reason not in {"accepted", "duplicate"}
-                self._event(
+                allowed = reason in {"accepted", "duplicate"}
+                event_id = self._event(
                     connection,
                     now,
                     "hostname_import",
                     reason,
                     revision,
                     assessment_id=assessment_id,
-                    allowed=reason in {"accepted", "duplicate"},
+                    allowed=allowed,
                 )
+                if history:
+                    history.audit(event_id, reason, allowed=allowed)
             if not revision.approved_at <= _utc(self._clock()) < revision.expires_at:
                 raise AuthorizationError("The assessment approval expired during import.")
-        return HostnameImportSummary(
-            accepted + rejected + duplicates, accepted, rejected, duplicates
-        )
+            summary = HostnameImportSummary(
+                accepted + rejected + duplicates, accepted, rejected, duplicates
+            )
+            return history.finish(summary) if history else summary
 
     def hostname_observations(self, assessment_id: UUID) -> tuple[HostnameObservation, ...]:
         """Read previously accepted evidence with its original scope revision."""
@@ -508,12 +527,24 @@ class ScopeReview:
         counts = {"reachable": 0, "unreachable": 0, "rejected": 0, "failed": 0}
         with self._connection(write=True) as connection, ExitStack() as tasks:
             revision = self._assessment_revision(connection, assessment_id)
+            require_active_assessment(connection, assessment_id)
             now = _utc(self._clock())
             parent, policy = self._hostname_policy(revision, parent, now)
             self._initialize_import_schema(connection)
+            history = start_import_batch(
+                connection,
+                assessment_id,
+                revision.revision,
+                "http",
+                _timestamp(now),
+                {"source": source, "parent": parent},
+            )
             results = tasks.enter_context(
                 ordered_evidence_map(
-                    parse_http_observation, batch, workers=workers, queue_size=queue_size
+                    parse_http_observation,
+                    history.records(batch) if history else batch,
+                    workers=workers,
+                    queue_size=queue_size,
                 )
             )
             for observation in results:
@@ -536,15 +567,17 @@ class ScopeReview:
                         )
                 allowed = False
                 if hostname is not None and observation is not None and reason == "allowed":
-                    self._save_http_observation(
+                    rowid = self._save_http_observation(
                         connection, assessment_id, hostname, observation, source, now
                     )
+                    if history:
+                        history.link("http_observations", rowid)
                     counts[observation.outcome] += 1
                     reason = observation.error_category or observation.outcome
                     allowed = True
                 else:
                     counts["rejected"] += 1
-                self._event(
+                event_id = self._event(
                     connection,
                     now,
                     "http_import",
@@ -553,15 +586,18 @@ class ScopeReview:
                     assessment_id=assessment_id,
                     allowed=allowed,
                 )
+                if history:
+                    history.audit(event_id, reason, allowed=allowed)
             if not revision.approved_at <= _utc(self._clock()) < revision.expires_at:
                 raise AuthorizationError("The assessment approval expired during import.")
-        return HTTPImportSummary(
-            sum(counts.values()),
-            counts["reachable"],
-            counts["unreachable"],
-            counts["rejected"],
-            counts["failed"],
-        )
+            summary = HTTPImportSummary(
+                sum(counts.values()),
+                counts["reachable"],
+                counts["unreachable"],
+                counts["rejected"],
+                counts["failed"],
+            )
+            return history.finish(summary) if history else summary
 
     def import_port_observations(
         self,
@@ -585,13 +621,28 @@ class ScopeReview:
         seen: set[PortObservation] = set()
         with (
             self._observation_import(assessment_id, dry_run) as (connection, revision, now),
-            ordered_evidence_map(
-                parse_port_observation, batch, workers=workers, queue_size=queue_size
-            ) as results,
+            ExitStack() as tasks,
         ):
             policy = ScopePolicy(revision.rules)
             expected_target = _port_target(target, policy) if target is not None else None
             has_table = self._has_table(connection, "port_observations")
+            history = start_import_batch(
+                connection,
+                assessment_id,
+                revision.revision,
+                "port",
+                _timestamp(now),
+                {"target": expected_target},
+                dry_run=dry_run,
+            )
+            results = tasks.enter_context(
+                ordered_evidence_map(
+                    parse_port_observation,
+                    history.records(batch) if history else batch,
+                    workers=workers,
+                    queue_size=queue_size,
+                )
+            )
 
             for index, (item, reason) in enumerate(results):
                 if index == 0 and not dry_run:
@@ -614,11 +665,13 @@ class ScopeReview:
                         if dry_run:
                             seen.add(item)
                         else:
-                            self._save_port_observation(connection, item, now)
+                            rowid = self._save_port_observation(connection, item, now)
+                            if history:
+                                history.link("port_observations", rowid)
                         accepted += 1
                         state_counts[item.state] += 1
                 if not dry_run:
-                    self._event(
+                    event_id = self._event(
                         connection,
                         now,
                         "port_import",
@@ -627,17 +680,20 @@ class ScopeReview:
                         assessment_id=assessment_id,
                         allowed=item is not None,
                     )
-        return PortImportSummary(
-            assessment_id=assessment_id,
-            scope_revision=revision.revision,
-            received=accepted + duplicates + rejection_reasons.total(),
-            accepted=accepted,
-            rejected=rejection_reasons.total(),
-            duplicates=duplicates,
-            state_counts=dict(state_counts),
-            rejection_reasons=dict(rejection_reasons),
-            sources=tuple(sorted(sources)),
-        )
+                    if history:
+                        history.audit(event_id, reason, allowed=item is not None)
+            summary = PortImportSummary(
+                assessment_id=assessment_id,
+                scope_revision=revision.revision,
+                received=accepted + duplicates + rejection_reasons.total(),
+                accepted=accepted,
+                rejected=rejection_reasons.total(),
+                duplicates=duplicates,
+                state_counts=dict(state_counts),
+                rejection_reasons=dict(rejection_reasons),
+                sources=tuple(sorted(sources)),
+            )
+            return history.finish(summary) if history else summary
 
     def import_directory_observations(
         self,
@@ -662,13 +718,29 @@ class ScopeReview:
         duplicates = 0
         with (
             self._observation_import(assessment_id, dry_run) as (connection, revision, now),
-            ordered_evidence_map(
-                parse_directory_observation, batch, workers=workers, queue_size=queue_size
-            ) as results,
+            ExitStack() as tasks,
         ):
             policy = ScopePolicy(revision.rules)
             restriction = directory_target(target, policy) if target is not None else None
             has_table = self._has_table(connection, "directory_observations")
+            restricted_host, restricted_origin = restriction or (None, None)
+            history = start_import_batch(
+                connection,
+                assessment_id,
+                revision.revision,
+                "directory",
+                _timestamp(now),
+                {"host": restricted_host, "origin": restricted_origin},
+                dry_run=dry_run,
+            )
+            results = tasks.enter_context(
+                ordered_evidence_map(
+                    parse_directory_observation,
+                    history.records(batch) if history else batch,
+                    workers=workers,
+                    queue_size=queue_size,
+                )
+            )
 
             for index, (item, reason) in enumerate(results):
                 if index == 0 and not dry_run:
@@ -702,9 +774,13 @@ class ScopeReview:
                         if dry_run:
                             seen.add(item)
                         else:
-                            save_directory_observation(connection, item, location, _timestamp(now))
+                            rowid = save_directory_observation(
+                                connection, item, location, _timestamp(now)
+                            )
+                            if history:
+                                history.link("directory_observations", rowid)
                 if not dry_run:
-                    self._event(
+                    event_id = self._event(
                         connection,
                         now,
                         "directory_import",
@@ -713,18 +789,21 @@ class ScopeReview:
                         assessment_id=assessment_id,
                         allowed=allowed,
                     )
+                    if history:
+                        history.audit(event_id, reason, allowed=allowed)
 
-        return DirectoryImportSummary(
-            assessment_id=assessment_id,
-            scope_revision=revision.revision,
-            received=classifications.total() + duplicates + rejections.total(),
-            accepted=classifications.total(),
-            rejected=rejections.total(),
-            duplicates=duplicates,
-            classification_counts=dict(classifications),
-            rejection_reasons=dict(rejections),
-            sources=tuple(sorted(sources)),
-        )
+            summary = DirectoryImportSummary(
+                assessment_id=assessment_id,
+                scope_revision=revision.revision,
+                received=classifications.total() + duplicates + rejections.total(),
+                accepted=classifications.total(),
+                rejected=rejections.total(),
+                duplicates=duplicates,
+                classification_counts=dict(classifications),
+                rejection_reasons=dict(rejections),
+                sources=tuple(sorted(sources)),
+            )
+            return history.finish(summary) if history else summary
 
     @contextmanager
     def _observation_import(
@@ -736,6 +815,7 @@ class ScopeReview:
             if dry_run:
                 connection.execute("BEGIN")
             revision = self._assessment_revision(connection, assessment_id)
+            require_active_assessment(connection, assessment_id)
             now = _utc(self._clock())
             _require_active_approval(revision, now)
             yield connection, revision, now
@@ -828,14 +908,14 @@ class ScopeReview:
     @classmethod
     def _save_port_observation(
         cls, connection: sqlite3.Connection, item: PortObservation, now: datetime
-    ) -> None:
-        connection.execute(
+    ) -> int | None:
+        return connection.execute(
             """INSERT INTO port_observations
             (assessment_id, scope_revision, target, port, protocol, state, observed_at, source,
              evidence_ref, imported_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (*cls._port_record_values(item), item.evidence_ref, _timestamp(now)),
-        )
+        ).lastrowid
 
     def _require_rollback_journal(self) -> None:
         try:
@@ -856,11 +936,11 @@ class ScopeReview:
         item: HTTPObservation,
         source: str,
         now: datetime,
-    ) -> None:
+    ) -> int | None:
         final_origin = (
             f"{item.scheme}://{hostname}:{item.port}" if item.final_url is not None else None
         )
-        connection.execute(
+        return connection.execute(
             """INSERT INTO http_observations
             (assessment_id, hostname, scheme, port, outcome, http_status, error_category,
              final_origin, observed_at, imported_at, source, metadata)
@@ -879,7 +959,7 @@ class ScopeReview:
                 source,
                 item.metadata.model_dump_json(),
             ),
-        )
+        ).lastrowid
 
     def http_observations(self, assessment_id: UUID) -> tuple[StoredHTTPObservation, ...]:
         """Read the assessment's accepted historical HTTP evidence."""
@@ -956,6 +1036,7 @@ class ScopeReview:
         now: datetime,
         *,
         allow_new: bool,
+        history: ImportBatch | None = None,
     ) -> str:
         key = (str(assessment_id), hostname)
         seen = connection.execute(
@@ -967,11 +1048,14 @@ class ScopeReview:
             connection.execute(
                 "INSERT INTO hostname_findings VALUES (?, ?, ?)", (*key, _timestamp(now))
             )
-        connection.execute(
-            """INSERT INTO hostname_observations VALUES (?, ?, ?, ?, ?)
+        cursor = connection.execute(
+            """INSERT INTO hostname_observations
+            (assessment_id, hostname, source, original_hostname, observed_at) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (assessment_id, hostname, source, original_hostname) DO NOTHING""",
             (*key, source, original, _timestamp(now)),
         )
+        if history and cursor.rowcount:
+            history.link("hostname_observations", cursor.lastrowid)
         return "accepted" if seen is None else "duplicate"
 
     def audit_events(self) -> tuple[AuditEvent, ...]:
@@ -996,6 +1080,8 @@ class ScopeReview:
     def cleanup_audit(self) -> int:
         """Explicitly remove expired events and record the count atomically."""
         with self._connection(write=True) as connection:
+            if connection.execute("PRAGMA user_version").fetchone()[0] != 0:
+                raise ConfigurationError("Use db cleanup for versioned database audit retention.")
             now = _utc(self._clock())
             removed = connection.execute(
                 "DELETE FROM audit_events WHERE occurred_at < ?",
@@ -1018,6 +1104,7 @@ class ScopeReview:
                 connection.execute("PRAGMA foreign_keys = ON")
                 if write:
                     connection.execute("BEGIN IMMEDIATE")
+                read_schema_version(connection)
                 yield connection
         except sqlite3.Error as exc:
             raise StorageError("The scope review database could not be updated or read.") from exc
@@ -1027,6 +1114,7 @@ class ScopeReview:
     ) -> Decision:
         with self._connection(write=True) as connection:
             revision = self._assessment_revision(connection, assessment_id)
+            require_active_assessment(connection, assessment_id)
             now = _utc(self._clock())
             decision = (
                 evaluate(ScopePolicy(revision.rules))
@@ -1108,8 +1196,8 @@ class ScopeReview:
         assessment_id: UUID | None = None,
         allowed: bool | None = None,
         removed_count: int | None = None,
-    ) -> None:
-        connection.execute(
+    ) -> int | None:
+        cursor = connection.execute(
             """INSERT INTO audit_events
             (occurred_at, kind, scope_id, revision, assessment_id, allowed, reason, removed_count)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -1124,3 +1212,6 @@ class ScopeReview:
                 removed_count,
             ),
         )
+        if cursor.rowcount != 1:
+            raise StorageError("The audit decision could not be recorded.")
+        return cursor.lastrowid
