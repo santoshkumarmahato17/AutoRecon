@@ -4,6 +4,8 @@ Open **Analytics** and switch to **Advanced analytics** for the Phase 14 report.
 
 Dates refer to UTC calendar days. The report uses recorded observations and retained import decisions, including reported HTTP, port, and directory outcomes. Days with missing history carry no evidence of coverage. Scope and provenance limits are shown with the figures.
 
+In **Analyst summary**, choose a second assessment under **Historical changes** to see observation change counts, pinned revisions, and any scope or coverage limitations for the report's date range. The full history view provides record and relationship details. HTTP and port trends show zero for an absent status bucket on a day with recorded observations of that type. Days without observations of that type remain unavailable.
+
 [Historical comparison](HISTORICAL_COMPARISON.md) · [Evidence freshness](EVIDENCE_FRESHNESS.md) · [Data quality](DATA_QUALITY_ENGINE.md)
 
 Charts derive distributions from the local assessment database. HTTP and directory

@@ -19,7 +19,9 @@ export function analyticsFixture(url: URL, assessment = firstAssessment) {
   }))
   const issue = {
     id: `${assessment.assessment_id}:unknown_timestamp`, rule: "unknown_timestamp", title: "Unreliable timestamp", description: "An observation lacks a usable timestamp.",
-    priority: "review", metric: 1, assessment_id: assessment.assessment_id, records: ["http:1"], sources: ["fixture"],
+    priority: "review", metric: 1, assessment_id: assessment.assessment_id,
+    records: [`hostname:${"a".repeat(64)}`, `batch:${batch}`], sources: ["fixture"],
+    evidence: [{ id: `hostname:${"a".repeat(64)}`, kind: "hostname", hostname: host, source: "fixture", batch_id: batch }],
     action: "Review source timestamps.", generated_at: stamp, count_basis: "window",
   }
   const trend = {
@@ -33,7 +35,7 @@ export function analyticsFixture(url: URL, assessment = firstAssessment) {
     assessments: { total: 2, active: 2, completed: 0, archived: 0 },
     distribution: { categories: { hostname: 1, http: 21 }, sources: { fixture: 22 }, validation: { accepted: 1, rejected: 1, duplicates: 1 }, assessments: { [assessment.assessment_id]: 22 } },
     http_status: { "2xx": 21 }, port_states: { open: 0, unknown: 0 }, directory_status: { "2xx": 0 },
-    trends: [trend, { ...trend, date: "2026-06-03" }],
+    trends: [trend, { ...trend, date: "2026-06-03", http_status: {} }],
     freshness: {
       recent_days: Number(url.searchParams.get("recent_days") ?? 30), stale_days: Number(url.searchParams.get("stale_days") ?? 90),
       page, page_size, total: rows.length, items: rows.slice(offset, offset + page_size), counts: { recent: 0, aging: 20, stale: 0, unknown: 1 },

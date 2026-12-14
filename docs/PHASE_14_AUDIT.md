@@ -41,3 +41,9 @@ The local benchmark generates 10,000 hostname and HTTP records across two synthe
 | Historical relationships, page of 25 | 277.04 ms | 25,682 bytes |
 
 The analytics response marked the asset and quality windows truncated. Historical comparison reviewed up to 1,000 records per assessment. The SQLite SHA-256 was unchanged.
+
+## Follow-up verification
+
+A review of the pushed Phase 14 found that a finding could cite a hostname outside the Evidence Explorer's default lookup window. Findings now carry the scoped observation context needed to narrow that lookup, and batch references open a batch-filtered evidence view. HTTP and port trend buckets distinguish a known zero on a recorded day from unavailable data. The analyst summary includes an explicit historical comparison selector and reports the comparison scope and evidence-window limits inline.
+
+The follow-up passed 340 Python tests including the production browser smoke, 74 frontend unit tests, seven Edge Playwright tests, TypeScript, and the production build. The older-reference regression uses a fixture with over 1,000 newer observations. The browser smoke exercises the inline comparison against a disposable SQLite database.

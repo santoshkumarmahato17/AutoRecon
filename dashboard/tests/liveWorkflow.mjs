@@ -188,6 +188,8 @@ try {
   await page.getByRole("spinbutton", { name: "Recent threshold (days)" }).fill("7")
   await page.getByRole("button", { name: "Apply analytics filters" }).click()
   expect((await thresholdResponse).status()).toBe(200)
+  await page.getByRole("combobox", { name: "Historical comparison assessment" }).selectOption(second)
+  await expect(page.getByText("Equivalent scope rules across pinned revisions.")).toBeVisible()
 
   await page.goto(`${frontend}/compare?overviewAssessment=${first}&comparison=historical`)
   await expect(page.getByRole("heading", { name: "Historical assessment comparison", exact: true })).toBeVisible()

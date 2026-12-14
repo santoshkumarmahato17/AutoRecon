@@ -50,6 +50,32 @@ describe("advanced assessment intelligence", () => {
     expect(screen.queryByRole("table", { name: "Recorded evidence age" })).toBeNull()
   })
 
+  it("retains finding link context and distinguishes a zero count from a day with no HTTP records", async () => {
+    const { user } = open("/analytics?analytics=advanced")
+    const findings = await screen.findByRole("heading", { name: "Data quality" })
+    const quality = within(findings.parentElement!)
+    const record = quality.getByRole("link", { name: /^hostname:/ })
+    const params = new URL(record.getAttribute("href")!, "http://127.0.0.1:4172").searchParams
+    expect(params.get("intelHost")).toBe("portal.example.test")
+    expect(params.get("intelSource")).toBe("fixture")
+    expect(params.get("intelBatch")).toBe("aaaaaaaa-0000-4000-8000-000000000001")
+    expect(quality.getByRole("link", { name: /^batch:/ })).toHaveAttribute("href", expect.stringContaining("intelBatch="))
+    await user.selectOptions(screen.getByRole("combobox", { name: "Trend series" }), "http")
+    await user.click(screen.getByText("View trend values"))
+    const table = within(screen.getByRole("table", { name: "HTTP response trends" }))
+    expect(table.getByRole("row", { name: /2026-06-01/ })).toHaveTextContent("2026-06-01100000")
+    expect(table.getByRole("row", { name: /2026-06-03/ })).toHaveTextContent("Unavailable")
+  })
+
+  it("loads historical changes inline after the analyst selects a comparison", async () => {
+    const { user, calls } = open("/analytics?analytics=advanced")
+    const selector = await screen.findByRole("combobox", { name: "Historical comparison assessment" })
+    expect(calls.some((url) => url.pathname.endsWith("/comparison"))).toBe(false)
+    await user.selectOptions(selector, secondAssessment.assessment_id)
+    expect(await screen.findByText(/rules differ/i)).toBeVisible()
+    expect(calls.at(-1)?.searchParams.get("comparison")).toBe(secondAssessment.assessment_id)
+  })
+
   it("shows scope compatibility and opens attributable evidence from the historic comparison", async () => {
     const { user, calls } = open("/compare?comparison=historical")
     const selector = await screen.findByRole("combobox", { name: "Comparison assessment" })

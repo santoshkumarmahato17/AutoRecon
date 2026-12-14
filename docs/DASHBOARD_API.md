@@ -25,6 +25,8 @@ Paginated responses contain `items`, `page`, `page_size`, and `total`. Defaults 
 | `/api/intelligence/{assessment_id}/analytics` | Assessment and scope statistics, evidence and status distributions, UTC activity, paginated freshness records, quality issues and rule-based analyst insights. `start` and `end` filter up to 366 inclusive UTC dates. A single bound supplies a 90-day range. `recent_days` and `stale_days` default to 30 and 90. Freshness pages contain at most 100 items. |
 | `/api/intelligence/{assessment_id}/comparison` | Two pinned assessment projections in one snapshot, scope compatibility, recorded evidence aggregates, and paginated asset, observation or relationship differences. Supply `comparison` as an assessment UUID. Optional `start`, `end`, `category`, `page`, and `page_size` select the comparison view. Pages contain at most 50 items and the identity window on each side is capped at 1,000 evidence rows. |
 
+Analytics findings include bounded `evidence` references for their retained observation IDs. These references contain the validated evidence type, hostname, source label and recorded batch ID when available. The frontend uses them to narrow the Evidence Explorer lookup. Retained audit and batch identifiers remain in `records`.
+
 Asset intelligence uses three additional GET projections. Each assessment is resolved to its pinned revision.
 
 | Endpoint | Contract |
