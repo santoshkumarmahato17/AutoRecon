@@ -18,6 +18,31 @@ Paginated responses contain `items`, `page`, `page_size`, and `total`. Defaults 
 
 ## Response projections
 
+### Intelligence projections
+
+| Phase 14 GET endpoint | Contract |
+|---|---|
+| `/api/intelligence/{assessment_id}/analytics` | Assessment and scope statistics, evidence and status distributions, UTC activity, paginated freshness records, quality issues and rule-based analyst insights. `start` and `end` filter up to 366 inclusive UTC dates. A single bound supplies a 90-day range. `recent_days` and `stale_days` default to 30 and 90. Freshness pages contain at most 100 items. |
+| `/api/intelligence/{assessment_id}/comparison` | Two pinned assessment projections in one snapshot, scope compatibility, recorded evidence aggregates, and paginated asset, observation or relationship differences. Supply `comparison` as an assessment UUID. Optional `start`, `end`, `category`, `page`, and `page_size` select the comparison view. Pages contain at most 50 items and the identity window on each side is capped at 1,000 evidence rows. |
+
+Asset intelligence uses three additional GET projections. Each assessment is resolved to its pinned revision.
+
+| Endpoint | Contract |
+|---|---|
+| `/api/intelligence/{assessment_id}/assets` | Stable paginated inventory and up to 100 relationships per page. `q`, `exact`, `asset_type`, `web_assets`, `relationship`, `related_to`, and `validation` filter the projection. `source`, `start`, `end`, and `batch` filter stored evidence before the requested 1,000-row `window`. |
+| `/api/intelligence/{assessment_id}/assets/{asset_id}` | Asset metadata, up to 30 related assets, relationships, evidence rows and linked audit rows, plus evidence-derived insights. |
+| `/api/intelligence/{assessment_id}/assets/{asset_id}/history?comparison={assessment_id}` | Independent comparison revision, recorded presence, status/state differences, and counts and bounded examples of one-sided relationships. |
+
+Asset IDs are 64 lowercase hex characters. The existing evidence route accepts a scoped `record` parameter for a linked observation. The hostname-provenance lookup evaluates up to 1,000 matching rows because the stable ID derives from the safe provenance values. Asset endpoints report the evidence window size and truncation. [Asset inventory](ASSET_INVENTORY.md)
+
+| Endpoint | Contract |
+|---|---|
+| `GET /api/intelligence/{assessment_id}` | Assessment binding, lifecycle distribution, evidence and import-quality totals, HTTP and directory status families, port states, up to 90 activity days and 100 timeline events, and up to 100 approved domains. Limit flags indicate truncated activity, timeline, or domain history. |
+| `GET /api/intelligence/{assessment_id}/evidence` | Scoped page of hostname, HTTP, port, and directory evidence. Filters include `kind`, `q`, `status`, `state`, `source`, `batch`, `start`, `end`, and `validation`. Here `start` and `end` are inclusive UTC calendar dates. Rejected values are omitted from storage, so selecting rejected returns an empty evidence page. |
+| `GET /api/system/health` | Read-only status, application and schema versions, database size, and aggregate assessment, evidence, and import counts when the database is available. Integrity remains unavailable in this projection. Use the CLI for verification and backup. |
+
+The two assessment intelligence responses identify the pinned binding with `assessment_id` and `revision`. The scope UUID stays internal for these routes. Evidence rows include record ID, type, safe original and normalized values, source, timestamp, and an import batch when the stored provenance supports that reference. The same read transaction supplies the page and its total. For view-specific limits see the [Intelligence Center guide](INTELLIGENCE_CENTER.md).
+
 | Schema | Fields |
 |---|---|
 | `AssessmentSummary` | `assessment_id`, `scope_id`, `revision`, `approved_at`, `expires_at`, and `scope_status` of `active`, `not_yet_valid`, or `expired`. `assessment_started_at` is nullable and derived only from a retained `assessment_acknowledged` event for the same binding. The current schema provides no `target`, workflow `status`, or `created_at`; their values are null. |

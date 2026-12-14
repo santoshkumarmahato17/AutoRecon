@@ -1,0 +1,12 @@
+.analysis-form { align-items: flex-end; }
+.analysis-form label:first-child { max-width: 100%; }
+.analysis-notice { color: var(--color-ink); padding: .65rem .85rem; border-left: 3px solid #fbbd80; background: var(--color-surface); }
+.analysis-trend { height: 244px; }
+.analysis-references { display: flex; flex-wrap: wrap; gap: .35rem .6rem; padding: 0; list-style: none; }
+.analysis-references li { display: block; padding: 0; border: 0; background: transparent; overflow-wrap: anywhere; }
+.analysis-record { background: transparent; border: 0; padding: 0; text-align: left; }
+.analysis-side-details + .analysis-side-details { margin-top: 1rem; }
+.analysis-launch { justify-self: start; }
+@media (max-width: 520px) {
+  .analysis-trend { height: 195px; }
+}

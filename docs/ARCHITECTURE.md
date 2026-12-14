@@ -1,5 +1,11 @@
 # AutoRecon architecture
 
+Phase 14 adds advanced analytics and historical comparison to the existing dashboard. Both projections reuse assessment-bound, read-only SQLite snapshots, validated evidence, and recorded import provenance. [Analytics architecture](ANALYTICS_ARCHITECTURE.md)
+
+Phase 13 uses the Phase 12 scoped evidence reads to derive paginated asset inventory, provenance links, and history at request time. The existing graph route consumes the same projections and exports its visible SVG using text nodes. [Asset intelligence architecture](ASSET_INTELLIGENCE_ARCHITECTURE.md)
+
+Phase 12 extends the existing dashboard shell and SQLite read transaction with intelligence, paginated evidence, and system health projections. The frontend assembles derived views from these projections using the existing API client and chart components. [Visualization architecture](DASHBOARD_VISUALIZATION_ARCHITECTURE.md)
+
 The [reporting subsystem](PHASE_10_AUDIT.md) reads one authorized SQLite snapshot and releases
 the transaction before rendering. JSON, CSV, HTML, and PDF consume the same representation.
 

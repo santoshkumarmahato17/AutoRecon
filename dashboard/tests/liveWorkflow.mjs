@@ -1,10 +1,17 @@
-import { readFile } from "node:fs/promises"
+import { mkdir, readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { chromium, expect } from "@playwright/test"
 
 const [frontend, api, first, second, third] = process.argv.slice(2)
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL })
+const captures = process.env.AUTORECON_PHASE14_SCREENSHOTS
 try {
   const page = await browser.newPage()
+  async function capture(name) {
+    if (!captures) return
+    await mkdir(captures, { recursive: true })
+    await page.screenshot({ path: join(captures, `${name}.png`) })
+  }
   const apiRequests = []
   const unexpected = []
   const cspErrors = []
@@ -136,6 +143,70 @@ try {
   await expect(audit.getByText("peer_mismatch", { exact: true }).first()).toBeVisible()
   await expect(audit.getByText("unapproved_origin", { exact: true })).toHaveCount(0)
   await expect(audit.getByText("unapproved_destination", { exact: true })).toHaveCount(0)
+
+  await page.getByRole("link", { name: "Assessment Intelligence", exact: true }).click()
+  await expect(page.getByText("Pinned scope revision 1")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Evidence distribution" })).toBeVisible()
+  await page.getByRole("link", { name: "Evidence Explorer", exact: true }).click()
+  await page.getByLabel("Evidence type").selectOption("http")
+  await page.getByLabel("HTTP status").fill("403")
+  await page.getByRole("button", { name: "Apply filters" }).click()
+  const evidence = page.getByRole("table", { name: "Evidence records" })
+  await evidence.getByRole("button", { name: "https://shared.example.test:443" }).click()
+  await expect(page.getByText("Accepted for import")).toBeVisible()
+  await expect(page.getByText("sample-secret-that-must-not-be-returned")).toHaveCount(0)
+  await page.getByRole("button", { name: "Close details" }).click()
+  await selector.selectOption(second)
+  await expect(evidence.getByRole("cell", { name: "200", exact: true })).toBeVisible()
+  await expect(evidence.getByRole("cell", { name: "403", exact: true })).toHaveCount(0)
+  await page.getByRole("link", { name: "System Health", exact: true }).click()
+  await expect(page.getByText("SQLite schema version", { exact: true })).toBeVisible()
+  await selector.selectOption(first)
+  await page.getByRole("link", { name: "Asset Graph", exact: true }).click()
+  await page.getByLabel("Find an asset").fill("shared.example.test")
+  await page.getByRole("button", { name: "Apply asset filters" }).click()
+  await page.getByRole("button", { name: "Hostname: shared.example.test", exact: true }).click()
+  await expect(page.getByText("Related sampled observations")).toBeVisible()
+  await page.getByRole("link", { name: /^http:\d+$/ }).first().click()
+  await expect(page.getByText("Showing the linked evidence record.", { exact: false })).toBeVisible()
+  await expect(page.getByRole("table", { name: "Evidence records" }).getByRole("row")).toHaveCount(2)
+
+  const analyticsResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/api/intelligence/${first}/analytics`)
+  await page.goto(`${frontend}/analytics?overviewAssessment=${first}&analytics=advanced`)
+  await expect(page.getByRole("heading", { name: "Advanced analytics", exact: true })).toBeVisible()
+  const analyticsPayload = await analyticsResponse
+  expect(analyticsPayload.status()).toBe(200)
+  expect((await analyticsPayload.json()).counts.http).toBe(104)
+  expect(await analyticsPayload.text()).not.toContain("sample-secret-that-must-not-be-returned")
+  await expect(page.getByRole("table", { name: "Recorded evidence age", exact: true })).toBeVisible()
+  await capture("advanced-analytics")
+  const thresholdResponse = page.waitForResponse((response) => {
+    const requested = new URL(response.url())
+    return requested.pathname.endsWith("/analytics") && requested.searchParams.get("recent_days") === "7"
+  })
+  await page.getByRole("spinbutton", { name: "Recent threshold (days)" }).fill("7")
+  await page.getByRole("button", { name: "Apply analytics filters" }).click()
+  expect((await thresholdResponse).status()).toBe(200)
+
+  await page.goto(`${frontend}/compare?overviewAssessment=${first}&comparison=historical`)
+  await expect(page.getByRole("heading", { name: "Historical assessment comparison", exact: true })).toBeVisible()
+  const comparisonResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/api/intelligence/${first}/comparison`)
+  await page.getByRole("combobox", { name: "Comparison assessment", exact: true }).selectOption(second)
+  await page.getByRole("button", { name: "Apply comparison filters" }).click()
+  const comparisonPayload = await comparisonResponse
+  expect(comparisonPayload.status()).toBe(200)
+  expect(new URL(comparisonPayload.url()).searchParams.get("comparison")).toBe(second)
+  expect(await comparisonPayload.text()).not.toContain("sample-secret-that-must-not-be-returned")
+  await expect(page.getByRole("table", { name: "Historical evidence differences", exact: true })).toBeVisible()
+  await capture("historical-comparison")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391)
+  await page.goto(`${frontend}/analytics?overviewAssessment=${first}&analytics=advanced`)
+  await expect(page.getByRole("table", { name: "Recorded evidence age", exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391)
+  await capture("mobile-analytics")
   expect(unexpected).toEqual([])
   expect(cspErrors).toEqual([])
 } finally {

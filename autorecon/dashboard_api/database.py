@@ -18,6 +18,10 @@ _KEYS = {
     "hostname_observations": ("assessment_id", "hostname", "source", "original_hostname"),
     "http_observations": ("observation_id",),
     "audit_events": ("event_id",),
+    "assessment_lifecycle": ("assessment_id",),
+    "directory_observations": ("observation_id",),
+    "port_observations": ("observation_id",),
+    "import_batches": ("batch_id",),
 }
 _REQUIRED = {
     "scope_revisions": {
@@ -79,6 +83,55 @@ _FUNCTIONS = {
     "substr",
     "sum",
 }
+_INTELLIGENCE_COLUMNS = {
+    "assessment_lifecycle": {"assessment_id", "state"},
+    "directory_observations": {
+        "observation_id",
+        "assessment_id",
+        "scope_revision",
+        "hostname",
+        "original_path",
+        "normalized_path",
+        "normalized_url",
+        "reported_status_code",
+        "observed_at",
+        "source",
+    },
+    "port_observations": {
+        "observation_id",
+        "assessment_id",
+        "scope_revision",
+        "target",
+        "port",
+        "state",
+        "observed_at",
+        "source",
+    },
+    "import_batches": {
+        "assessment_id",
+        "scope_revision",
+        "batch_id",
+        "imported_at",
+        "evidence_kind",
+        "summary",
+    },
+}
+_PROVENANCE_TABLES = {
+    "audit_events",
+    "hostname_observations",
+    "http_observations",
+    "directory_observations",
+    "port_observations",
+}
+
+
+class DashboardConnection(sqlite3.Connection):
+    """Read-only snapshot plus verified optional columns for intelligence views."""
+
+    schema_version: int
+    file_size: int
+    optional_tables: frozenset[str]
+    linked_tables: frozenset[str]
 
 
 def _authorize(
@@ -103,6 +156,26 @@ def _authorize(
     return sqlite3.SQLITE_DENY
 
 
+def _authorize_intelligence(
+    code: int,
+    detail: str | None,
+    field: str | None,
+    database: str | None,
+    source: str | None,
+) -> int:
+    if code == sqlite3.SQLITE_FUNCTION and field in {"date", "strftime"}:
+        return sqlite3.SQLITE_OK
+    if code == sqlite3.SQLITE_READ and database in {None, "main"}:
+        if field == "" and detail in _INTELLIGENCE_COLUMNS:
+            return sqlite3.SQLITE_OK
+        if database == "main" and (
+            field in _INTELLIGENCE_COLUMNS.get(detail or "", set())
+            or (field == "import_batch_id" and detail in _PROVENANCE_TABLES)
+        ):
+            return sqlite3.SQLITE_OK
+    return _authorize(code, detail, field, database, source)
+
+
 class ReadOnlyDatabase:
     """Pin the operator-selected path and open a fresh snapshot for every operation."""
 
@@ -124,7 +197,7 @@ class ReadOnlyDatabase:
             return exc.state
 
     @contextmanager
-    def connect(self) -> Iterator[sqlite3.Connection]:
+    def connect(self, *, intelligence: bool = False) -> Iterator[DashboardConnection]:
         """Yield a transaction on a verified read-only connection."""
         path = self._path
         if path is None:
@@ -132,7 +205,12 @@ class ReadOnlyDatabase:
         self._check_header(path)
         try:
             with closing(
-                sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1.0)
+                sqlite3.connect(
+                    path.as_uri() + "?mode=ro",
+                    uri=True,
+                    timeout=1.0,
+                    factory=DashboardConnection,
+                )
             ) as conn:
                 conn.row_factory = sqlite3.Row
                 conn.execute("PRAGMA query_only=ON")
@@ -145,12 +223,17 @@ class ReadOnlyDatabase:
                     raise DatabaseUnavailable("incompatible")
                 conn.execute("BEGIN")
                 try:
-                    read_schema_version(conn)
+                    conn.schema_version = read_schema_version(conn)
                 except StorageError:
                     raise DatabaseUnavailable("incompatible") from None
-                self._verify_schema(conn)
-                conn.set_authorizer(_authorize)
+                tables = self._verify_schema(conn)
+                if intelligence:
+                    self._verify_intelligence_schema(conn, tables)
+                    conn.file_size = path.stat().st_size
+                conn.set_authorizer(_authorize_intelligence if intelligence else _authorize)
                 yield conn
+        except OSError:
+            raise DatabaseUnavailable("unavailable") from None
         except sqlite3.Error as exc:
             code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
             state = (
@@ -173,7 +256,7 @@ class ReadOnlyDatabase:
             raise DatabaseUnavailable("incompatible")
 
     @staticmethod
-    def _verify_schema(conn: sqlite3.Connection) -> None:
+    def _verify_schema(conn: sqlite3.Connection) -> set[str]:
         tables = {
             row["name"]
             for row in conn.execute("PRAGMA table_list")
@@ -189,3 +272,23 @@ class ReadOnlyDatabase:
                 or tuple(column for _, column in keyed) != _KEYS[table]
             ):
                 raise DatabaseUnavailable("incompatible")
+        return tables
+
+    @staticmethod
+    def _verify_intelligence_schema(conn: DashboardConnection, tables: set[str]) -> None:
+        optional = tables & _INTELLIGENCE_COLUMNS.keys()
+        linked = set()
+        for table in optional | (tables & _PROVENANCE_TABLES):
+            info = conn.execute("SELECT name, pk FROM pragma_table_info(?)", (table,)).fetchall()
+            columns = {row["name"] for row in info}
+            if table in optional:
+                keyed = sorted((row["pk"], row["name"]) for row in info if row["pk"])
+                if (
+                    not _INTELLIGENCE_COLUMNS[table] <= columns
+                    or tuple(column for _, column in keyed) != _KEYS[table]
+                ):
+                    raise DatabaseUnavailable("incompatible")
+            if table in _PROVENANCE_TABLES and "import_batch_id" in columns:
+                linked.add(table)
+        conn.optional_tables = frozenset(optional)
+        conn.linked_tables = frozenset(linked)

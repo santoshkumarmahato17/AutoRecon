@@ -210,7 +210,7 @@ autorecon report verify --report-dir $reportFolder
 
 ## Local Assessment Dashboard
 
-The dashboard inspects one existing local SQLite database (in rollback-journal mode) over IPv4 loopback. It displays four views—**Overview**, **Hostnames**, **HTTP Observations**, and **Audit**—all bound to the selected assessment and its pinned scope revision.
+The dashboard inspects one existing local SQLite database in rollback-journal mode over IPv4 loopback. Alongside **Overview**, **Hostnames**, **HTTP Observations**, and **Audit**, the Intelligence Center provides workflow, asset graph, analytics, evidence, timeline, comparison, and system health views. Assessment views use the selected assessment and its pinned scope revision.
 
 ### Start Both Local Processes
 
@@ -228,6 +228,10 @@ npm.cmd --prefix dashboard run preview
 
 For Vite hot-reload development, start the backend with `--frontend-origin http://127.0.0.1:4172`, run `npm.cmd --prefix dashboard run dev`, and open `http://127.0.0.1:4172`. If you change the API `--port`, set `$env:VITE_API_BASE_URL = "http://127.0.0.1:<port>"` in the frontend terminal before running `dev` or `build`.
 
+Open [Assessment Intelligence](http://127.0.0.1:4173/intelligence) to explore workflow, assets, analytics, evidence, timeline, comparison, and health. The assessment selector carries the scope context across views. See the [Intelligence Center guide](docs/INTELLIGENCE_CENTER.md) for controls and the scope of each view.
+
+Open **Advanced analytics** from Analytics to review recorded trends, freshness, data quality, and analyst insights. Use **Historical comparison** from Compare Assessments to review changes between pinned datasets. [Analytics guide](docs/ANALYTICS_AND_INSIGHTS.md) · [Historical comparison](docs/HISTORICAL_COMPARISON.md)
+
 ### Dashboard API Endpoints (GET Only)
 
 - `GET /api/health`
@@ -237,6 +241,9 @@ For Vite hot-reload development, start the backend with `--frontend-origin http:
 - `GET /api/assessments/{assessment_id}/hostnames/{hostname}`
 - `GET /api/assessments/{assessment_id}/observations`
 - `GET /api/assessments/{assessment_id}/audit`
+- `GET /api/intelligence/{assessment_id}`
+- `GET /api/intelligence/{assessment_id}/evidence`
+- `GET /api/system/health`
 
 OpenAPI/Swagger routes are disabled, `Cache-Control: no-store` and strict CSP headers are enforced, and WAL-mode or malformed SQLite files are rejected fail-closed without modification.
 

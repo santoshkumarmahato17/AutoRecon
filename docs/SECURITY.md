@@ -1,5 +1,11 @@
 # Security requirements
 
+Analytics and historical comparison use the loopback dashboard's GET routes, exact frontend origin, SQLite read-only mode and column allowlist. Comparison resolves both assessment bindings inside one transaction. Time and threshold filters bind validated values. Issue examples link through redacted evidence and audit views. [Phase 14 audit](PHASE_14_AUDIT.md)
+
+Asset intelligence uses the same localhost, origin, pinned revision, and read-only controls as the rest of the dashboard. Links use stored evidence or explicitly approved scope rules. SVG export writes plain text labels from the rendered page. Asset filters and evidence record links stay within bounded, validated GET projections. [Phase 13 audit](PHASE_13_AUDIT.md)
+
+The Intelligence Center inherits the dashboard's fixed loopback listener, origin policy, read-only SQLite connection, and pinned assessment context. Its evidence response validates stored values before display, bounds pages, and omits raw audit payloads, database paths, and private export metadata. Asset relationships come from explicit scope entries and stored observations. [Dashboard security](DASHBOARD_SECURITY.md) · [Intelligence audit](PHASE_12_AUDIT.md)
+
 Offline report exports enforce operator ownership and pinned assessment scope. Report fields
 are projected and redacted, with format-specific escaping. See the [reporting audit](PHASE_10_AUDIT.md).
 

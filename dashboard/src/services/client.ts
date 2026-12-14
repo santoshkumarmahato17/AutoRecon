@@ -96,6 +96,14 @@ export function createDashboardClient(base = import.meta.env.VITE_API_BASE_URL, 
   }
 
   return {
+    intelligenceRead<T>(path: string, decode: (data: unknown) => T, signal: AbortSignal) {
+      const location = path.split("?", 1)[0]
+      if (location !== "/api/system/health") {
+        const match = /^\/api\/intelligence\/([^/]+)(?:\/(?:evidence|analytics|comparison|assets(?:\/[0-9a-f]{64}(?:\/history)?)?))?$/.exec(location)
+        if (!match || !isAssessmentId(match[1])) throw new DashboardApiError("query")
+      }
+      return get(path, decode, signal)
+    },
     async assessments(signal: AbortSignal) {
       const pageSize = 100
       const assessments = new Map<string, AssessmentSummary>()

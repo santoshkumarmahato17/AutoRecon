@@ -1,5 +1,11 @@
 # AutoRecon testing plan
 
+Phase 14 analytics and historical comparison use synthetic SQLite fixtures to check pinned scope, UTC filtering, age classifications, quality rules, compatible and incompatible scope, and bounded pagination. Production browser smoke runs against a disposable database. [Phase 14 audit](PHASE_14_AUDIT.md)
+
+Phase 13 asset tests use disposable SQLite fixtures for extraction, deduplication, provenance, conflicts, history, search, limits, and scope isolation. The existing production browser smoke opens a real asset and follows its evidence link. Playwright tests graph controls and SVG download at mobile and desktop widths. [Phase 13 audit](PHASE_13_AUDIT.md)
+
+Phase 12 tests extend the dashboard SQLite fixtures with legacy and migrated evidence, scoped filters, redaction, and byte-level read-only checks. The frontend tests verify the derived views, and `dashboard/tests/intelligence.spec.ts` exercises all eight views at desktop and mobile widths with synthetic loopback responses. Set `PLAYWRIGHT_CAPTURE=1` to record browser screenshots. [Phase 12 audit](PHASE_12_AUDIT.md)
+
 Phase 10 reporting tests cover owner and assessment isolation, database immutability, report
 integrity, HTML and PDF escaping, CSV formulas, long text, and rendering failure cleanup.
 
