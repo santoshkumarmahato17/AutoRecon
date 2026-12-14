@@ -1,4 +1,4 @@
-"""The seven assessment dashboard GET endpoints."""
+"""The loopback assessment dashboard GET endpoints."""
 
 from collections.abc import Callable
 from typing import Annotated
@@ -8,8 +8,33 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import ValidationError
 
 from autorecon import __version__
-from autorecon.dashboard_api.database import ReadOnlyDatabase
+from autorecon.dashboard_api.analytics import AnalyticsQuery, AnalyticsReport, analytics_report
+from autorecon.dashboard_api.assets import (
+    AssetDetail,
+    AssetHistory,
+    AssetHistoryQuery,
+    AssetPage,
+    AssetQuery,
+    asset_detail,
+    asset_history,
+    assets,
+)
+from autorecon.dashboard_api.database import DashboardConnection, ReadOnlyDatabase
 from autorecon.dashboard_api.errors import DashboardError, DatabaseUnavailable
+from autorecon.dashboard_api.historical_comparison import (
+    ComparisonQuery,
+    ComparisonReport,
+    historical_comparison,
+)
+from autorecon.dashboard_api.intelligence import (
+    EvidencePage,
+    EvidenceQuery,
+    IntelligenceSummary,
+    SystemHealth,
+    evidence_page,
+    intelligence_summary,
+    system_health,
+)
 from autorecon.dashboard_api.repository import DashboardRepository
 from autorecon.dashboard_api.schemas import (
     AssessmentQuery,
@@ -34,6 +59,7 @@ router = APIRouter(prefix="/api")
 AssessmentID = Annotated[
     str, Path(pattern=r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 ]
+AssetID = Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")]
 
 
 def database_for(request: Request) -> ReadOnlyDatabase:
@@ -50,6 +76,86 @@ def _read[T](database: ReadOnlyDatabase, query: Callable[[DashboardRepository], 
 
 
 Database = Annotated[ReadOnlyDatabase, Depends(database_for)]
+
+
+def _read_intelligence[T](
+    database: ReadOnlyDatabase, query: Callable[[DashboardConnection], T]
+) -> T:
+    try:
+        with database.connect(intelligence=True) as connection:
+            return query(connection)
+    except (ValidationError, ValueError):
+        raise DatabaseUnavailable("incompatible") from None
+
+
+@router.get("/intelligence/{assessment_id}")
+def assessment_intelligence(assessment_id: AssessmentID, database: Database) -> IntelligenceSummary:
+    return _read_intelligence(
+        database, lambda conn: intelligence_summary(conn, UUID(assessment_id))
+    )
+
+
+@router.get("/intelligence/{assessment_id}/evidence")
+def assessment_evidence(
+    assessment_id: AssessmentID, query: Annotated[EvidenceQuery, Query()], database: Database
+) -> EvidencePage:
+    return _read_intelligence(
+        database, lambda conn: evidence_page(conn, UUID(assessment_id), query)
+    )
+
+
+@router.get("/intelligence/{assessment_id}/analytics")
+def assessment_analytics(
+    assessment_id: AssessmentID, query: Annotated[AnalyticsQuery, Query()], database: Database
+) -> AnalyticsReport:
+    return _read_intelligence(
+        database, lambda conn: analytics_report(conn, UUID(assessment_id), query)
+    )
+
+
+@router.get("/intelligence/{assessment_id}/comparison")
+def assessment_comparison(
+    assessment_id: AssessmentID, query: Annotated[ComparisonQuery, Query()], database: Database
+) -> ComparisonReport:
+    return _read_intelligence(
+        database, lambda conn: historical_comparison(conn, UUID(assessment_id), query)
+    )
+
+
+@router.get("/system/health")
+def local_system_health(database: Database) -> SystemHealth:
+    return _read_intelligence(database, system_health)
+
+
+@router.get("/intelligence/{assessment_id}/assets")
+def assessment_assets(
+    assessment_id: AssessmentID, query: Annotated[AssetQuery, Query()], database: Database
+) -> AssetPage:
+    return _read_intelligence(database, lambda conn: assets(conn, UUID(assessment_id), query))
+
+
+@router.get("/intelligence/{assessment_id}/assets/{asset_id}")
+def assessment_asset_detail(
+    assessment_id: AssessmentID,
+    asset_id: AssetID,
+    database: Database,
+    query: Annotated[AssetQuery, Query()],
+) -> AssetDetail:
+    return _read_intelligence(
+        database, lambda conn: asset_detail(conn, UUID(assessment_id), asset_id, query)
+    )
+
+
+@router.get("/intelligence/{assessment_id}/assets/{asset_id}/history")
+def assessment_asset_history(
+    assessment_id: AssessmentID,
+    asset_id: AssetID,
+    database: Database,
+    query: Annotated[AssetHistoryQuery, Query()],
+) -> AssetHistory:
+    return _read_intelligence(
+        database, lambda conn: asset_history(conn, UUID(assessment_id), asset_id, query)
+    )
 
 
 @router.get("/health")

@@ -28,5 +28,7 @@ class DatabaseUnavailable(DashboardError):
         self.state = state
 
 
-def not_found(resource: Literal["assessment", "hostname", "scope_revision"]) -> DashboardError:
+def not_found(
+    resource: Literal["assessment", "asset", "hostname", "scope_revision"],
+) -> DashboardError:
     return DashboardError(404, f"{resource}_not_found", "The requested resource was not found.")

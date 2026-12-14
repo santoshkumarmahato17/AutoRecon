@@ -3,6 +3,8 @@
 Phase 10 report collection uses a read transaction. Report bundles and digests are local files,
 and generating a report requires no schema changes. See the [reporting audit](PHASE_10_AUDIT.md).
 
+The Phase 13 dashboard derives asset identities, relationships, insights, and history from existing pinned evidence and import batches. SQLite stores no new asset or relationship tables. The HTTP importer’s supplied DNS answers and peer addresses are used during validation and are absent from persisted observations. [Relationship engine](RELATIONSHIP_ENGINE.md)
+
 AutoRecon stores approvals, assessment bindings, locally supplied evidence, history, and audit decisions in SQLite. The wider scan and reporting schema remains proposed.
 
 ## Phase 3 scope review storage

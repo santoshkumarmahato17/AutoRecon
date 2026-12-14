@@ -90,7 +90,15 @@ See the [Phase 10 audit](docs/PHASE_10_AUDIT.md).
 
 See the [release readiness audit](docs/PHASE_11_AUDIT.md), [operator guide](docs/OPERATOR_GUIDE.md), and [release notes](docs/RELEASE_NOTES.md).
 
+## Phase 12
+
+The [Intelligence Center guide](docs/INTELLIGENCE_CENTER.md) documents the eight dashboard views. The [Phase 12 audit](docs/PHASE_12_AUDIT.md) records verification, evidence limits, and follow-up work.
+
 ## Pending
+
+Phase 13 asset inventory, graph relationships, and history are tracked in the [Phase 13 tasks](docs/PHASE_13_TASKS.md).
+
+Phase 14 advanced analytics and comparison are tracked in the [Phase 14 tasks](docs/PHASE_14_TASKS.md).
 
 - [ ] Reconcile the scaffold against the Phase 0 specifications when those files are available.
 - [ ] Verify version checks with installed Subfinder, ProjectDiscovery HTTPX, and Nmap binaries.

@@ -10,6 +10,19 @@ const observationQuery = { page: 1, page_size: 25, sort: "observed_at", directio
 const auditQuery = { page: 1, page_size: 25, direction: "desc" } as const
 
 describe("local dashboard API client", () => {
+  it("allows scoped analytics and comparison while blocking arbitrary intelligence paths", async () => {
+    const fetch = vi.fn().mockImplementation(async () => Response.json({ ready: true }))
+    vi.stubGlobal("fetch", fetch)
+    const api = createDashboardClient(base)
+    const prefix = `/api/intelligence/${firstAssessment.assessment_id}`
+    for (const path of [`${prefix}/analytics?page=1`, `${prefix}/comparison?comparison=${secondAssessment.assessment_id}`]) {
+      await expect(api.intelligenceRead(path, (data) => data, signal())).resolves.toEqual({ ready: true })
+      expect(fetch).toHaveBeenLastCalledWith(`${base}${path}`, expect.objectContaining({ method: "GET", credentials: "omit" }))
+    }
+    expect(() => api.intelligenceRead(`${prefix}/analytics/export`, (data) => data, signal())).toThrow()
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
   it("loads assessment pages using GET without credentials or redirects", async () => {
     const fetch = vi.fn()
       .mockResolvedValueOnce(Response.json({ ...assessmentPage([firstAssessment]), total: 101 }))

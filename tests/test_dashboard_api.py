@@ -23,6 +23,7 @@ from autorecon.dashboard_api import main
 from autorecon.dashboard_api.config import DEFAULT_PORT, HOST, DashboardConfig
 from autorecon.dashboard_api.database import ReadOnlyDatabase
 from autorecon.dashboard_api.schemas import utc_text
+from autorecon.storage.assessment_history import AssessmentHistory, AssessmentState
 from autorecon.storage.database import DATABASE_VERSION, migrate_database
 from autorecon.storage.scope_review import RevisionReason, ScopeReview
 
@@ -218,6 +219,160 @@ def test_dashboard_accepts_migrated_evidence_and_rejects_future_versions(
         assert client.get("/api/health").json()["database_status"] == "incompatible"
         assert client.get("/api/assessments").status_code == 503
     assert evidence.path.read_bytes() == future
+
+
+def test_asset_inventory_provenance_history_and_redaction(evidence: Evidence) -> None:
+    migrate_database(evidence.path)
+    store = ScopeReview(evidence.path, clock=lambda: evidence.now)
+    common = {
+        "schema_version": 1,
+        "assessment_id": str(evidence.first),
+        "scope_revision": 1,
+        "observed_at": evidence.now.isoformat(),
+        "source": "survey",
+    }
+    assert (
+        store.import_port_observations(
+            evidence.first,
+            [
+                json.dumps(
+                    common | {"target": target, "port": 443, "protocol": "tcp", "state": state}
+                )
+                for target, state in [
+                    (SHARED, "open"),
+                    (SHARED, "closed"),
+                    ("192.0.2.15", "unknown"),
+                ]
+            ],
+        ).accepted
+        == 3
+    )
+    assert (
+        store.import_directory_observations(
+            evidence.first,
+            [json.dumps(common | {"target_url": f"https://{SHARED}", "path": "/docs"})],
+        ).accepted
+        == 1
+    )
+    original = evidence.path.read_bytes()
+    with make_client(evidence.path, FRONTEND) as client:
+        path = f"/api/intelligence/{evidence.first}/assets"
+        response = client.get(path, params={"page_size": 100})
+        assert response.status_code == 200, response.text
+        data = response.json()
+        nodes = {item["value"]: item for item in data["items"]}
+        assert {item["type"] for item in nodes.values()} == {
+            "domain",
+            "hostname",
+            "ip",
+            "url",
+            "port",
+            "directory",
+        }
+        assert "192.0.2.15" in nodes and "192.0.2.10" not in nodes
+        assert "only-second.example.test" not in nodes and SECRET not in response.text
+        assert {item["type"] for item in data["relationships"]} == {
+            "domain_hostname",
+            "host_url",
+            "host_port",
+            "url_http",
+            "url_directory",
+        }
+        edge = next(item for item in data["relationships"] if item["type"] == "url_directory")
+        assert edge["evidence"]["batch_id"] and edge["evidence"]["source"] == "survey"
+        assert edge["assessment_id"] == str(evidence.first) and edge["scope_revision"] == 1
+        assert edge["destination_id"] == nodes[f"https://{SHARED}:443/docs"]["id"]
+        linked = client.get(
+            path.removesuffix("assets") + "evidence", params={"record": edge["evidence"]["id"]}
+        )
+        assert linked.json()["items"] == [edge["evidence"]]
+        hostname_evidence = next(
+            item["evidence"]
+            for item in data["relationships"]
+            if item["type"] == "domain_hostname" and item["evidence"]["kind"] == "hostname"
+        )
+        assert (
+            client.get(
+                path.removesuffix("assets") + "evidence", params={"record": hostname_evidence["id"]}
+            ).json()["total"]
+            == 1
+        )
+
+        port = nodes[f"{SHARED} / 443 TCP"]
+        assert port["observation_count"] == 2
+        assert client.get(path, params={"q": SHARED, "exact": True}).json()["items"] == [
+            nodes[SHARED]
+        ]
+        assert client.get(
+            path,
+            params={
+                "q": "sha",
+                "asset_type": "port",
+                "source": "survey",
+                "start": evidence.now.date().isoformat(),
+            },
+        ).json()["items"] == [port]
+        assert (
+            client.get(path, params={"relationship": "url_directory", "page_size": 1}).json()[
+                "total"
+            ]
+            == 2
+        )
+        assert client.get(path, params={"validation": "rejected"}).json()["total"] == 0
+        assert client.get(path, params={"q": "' OR 1=1--"}).json()["total"] == 0
+        detail = client.get(f"{path}/{port['id']}").json()
+        assert {item["code"] for item in detail["insights"]} >= {
+            "different_reported_port_states",
+            "single_source_relationships",
+        }
+        assert detail["audit"] and len(detail["evidence"]) == 2
+        second = f"/api/intelligence/{evidence.second}/assets"
+        assert client.get(f"{second}/{port['id']}").status_code == 404
+        history = client.get(
+            f"{path}/{nodes[SHARED]['id']}/history", params={"comparison": str(evidence.second)}
+        ).json()
+        assert history["presence"] == "both" and history["observations_changed"]
+        assert (
+            history["selected_only_relationships"] >= 1 and history["comparison"]["revision"] == 2
+        )
+        assert any(
+            item["relationship"]["type"] == "host_port" for item in history["selected_examples"]
+        )
+        assert client.get(path, params={"page_size": 101}).status_code == 422
+        assert (
+            client.get(path, headers={"Origin": "https://foreign.example.test"}).status_code == 403
+        )
+        assert client.post(path).status_code == 405
+    assert evidence.path.read_bytes() == original
+
+
+def test_asset_graph_bounds_large_evidence_window(evidence: Evidence) -> None:
+    count = 1100
+    with sqlite3.connect(evidence.path) as conn:
+        rows = [
+            (str(evidence.first), f"asset-{index}.example.test", utc_text(evidence.now))
+            for index in range(count)
+        ]
+        conn.executemany("INSERT INTO hostname_findings VALUES (?, ?, ?)", rows)
+        conn.executemany(
+            "INSERT INTO hostname_observations VALUES (?, ?, 'bulk', ?, ?)",
+            [(assessment, host, host, timestamp) for assessment, host, timestamp in rows],
+        )
+    with make_client(evidence.path) as client:
+        url = f"/api/intelligence/{evidence.first}/assets"
+        page = client.get(url, params={"source": "bulk"}).json()
+        assert (
+            page["truncated"]
+            and page["evidence_total"] == count
+            and page["evidence_reviewed"] == 1000
+        )
+        assert len(page["items"]) == 25 and len(page["relationships"]) <= 100
+        assert (
+            client.get(url, params={"source": "bulk", "page": 2}).json()["items"] != page["items"]
+        )
+        tail = client.get(url, params={"source": "bulk", "window": 2}).json()
+        assert tail["evidence_window"] == 2 and tail["evidence_reviewed"] == 100
+        assert client.get(url, params={"window": 0}).status_code == 422
 
 
 def test_malformed_and_unreadable_paths_are_redacted(
@@ -693,3 +848,162 @@ def test_local_http_cors_and_fixed_listener(
     assert run.call_args.kwargs["host"] == HOST
     assert run.call_args.kwargs["proxy_headers"] is False
     assert run.call_args.kwargs["access_log"] is False
+
+
+def test_intelligence_legacy_counts_and_scoped_evidence(evidence: Evidence) -> None:
+    original = evidence.path.read_bytes()
+    with make_client(evidence.path) as client:
+        first_url = f"/api/intelligence/{evidence.first}"
+        first = client.get(first_url)
+        assert first.status_code == 200, first.text
+        summary = first.json()
+        assert summary["revision"] == 1 and summary["state"] is None
+        assert summary["counts"] == {
+            "hostnames": 3,
+            "http": 3,
+            "ports": 0,
+            "directories": 0,
+            "batches": 0,
+            "accepted": 6,
+            "rejected": 1,
+            "duplicates": 1,
+            "invalid": 0,
+        }
+        assert summary["assessments"]["unknown"] == 2
+        assert summary["http_status"] == {"2xx": 0, "3xx": 0, "4xx": 1, "5xx": 1, "other": 1}
+        assert summary["approved_domains"] == [{"name": "example.test", "include_subdomains": True}]
+        assert summary["created_at"] and summary["latest_activity"]
+        events = summary["timeline"]
+        assert [row["timestamp"] for row in events] == sorted(
+            [row["timestamp"] for row in events], reverse=True
+        )
+        assert {row["batch_id"] for row in events} == {None}
+        assert not summary["timeline_limited"]
+
+        path = first_url + "/evidence"
+        all_rows = client.get(path, params={"page_size": 2})
+        assert all_rows.status_code == 200, all_rows.text
+        assert all_rows.json()["total"] == 7
+        second_page = client.get(path, params={"page_size": 2, "page": 2}).json()
+        assert len(second_page["items"]) == 2
+        assert {item["id"] for item in all_rows.json()["items"]}.isdisjoint(
+            item["id"] for item in second_page["items"]
+        )
+        only_http = client.get(path, params={"kind": "http", "status": 403, "q": SHARED}).json()
+        assert only_http["total"] == 1
+        assert only_http["items"][0]["origin"] == f"https://{SHARED}:443"
+        assert only_http["items"][0]["validation_status"] == "accepted"
+        assert SECRET not in str(only_http)
+        assert client.get(path, params={"kind": "port"}).json()["total"] == 0
+        assert client.get(path, params={"validation": "rejected"}).json()["total"] == 0
+        assert client.get(path, params={"q": "' OR 1=1 --"}).json()["total"] == 0
+        assert client.get(path, params={"q": "only-second"}).json()["total"] == 0
+        assert (
+            client.get(
+                f"/api/intelligence/{evidence.second}/evidence", params={"q": "only-second"}
+            ).json()["total"]
+            == 1
+        )
+        assert client.get(path, params={"end": "2020-01-01"}).json()["total"] == 0
+        assert client.get(path, params={"kind": "garbage"}).status_code == 422
+        assert client.get(path, params={"page_size": 101}).status_code == 422
+        assert (
+            client.get(path, params={"start": "2020-01-01", "end": "2022-01-01"}).status_code == 422
+        )
+        assert client.get(f"/api/intelligence/{uuid4()}/evidence").status_code == 404
+        assert client.post(path).status_code == 405
+        health = client.get("/api/system/health").json()
+        assert health["schema_version"] == 0 and health["integrity"] is None
+        assert health["counts"]["assessments"] == 2 and health["size_bytes"] == len(original)
+        assert str(evidence.path) not in str(health)
+    assert evidence.path.read_bytes() == original
+
+
+def test_intelligence_migrated_batches_lifecycle_and_redaction(evidence: Evidence) -> None:
+    migrate_database(evidence.path)
+    store = ScopeReview(evidence.path, clock=lambda: evidence.now)
+    for assessment in (evidence.first, evidence.second):
+        context = {
+            "schema_version": 1,
+            "assessment_id": str(assessment),
+            "scope_revision": 1 if assessment == evidence.first else 2,
+            "observed_at": evidence.now.isoformat(),
+            "source": "recorded",
+        }
+        port = json.dumps(
+            context | {"target": SHARED, "port": 443, "protocol": "tcp", "state": "open"}
+        )
+        directory = json.dumps(
+            context
+            | {
+                "target_url": f"https://{SHARED}",
+                "path": f"/token/{SECRET}",
+                "reported_status_code": 302,
+            }
+        )
+        assert store.import_port_observations(assessment, [port]).accepted == 1
+        assert (
+            store.import_directory_observations(assessment, [directory, "this-is-invalid"]).accepted
+            == 1
+        )
+    with closing(sqlite3.connect(evidence.path)) as connection:
+        operator = UUID(
+            connection.execute(
+                "SELECT operator_id FROM scope_revisions WHERE scope_id = ? AND revision = 1",
+                (str(evidence.scope),),
+            ).fetchone()[0]
+        )
+    AssessmentHistory(evidence.path, clock=lambda: evidence.now).transition(
+        evidence.first, operator, AssessmentState.COMPLETED, acknowledged=True
+    )
+    original = evidence.path.read_bytes()
+    with make_client(evidence.path, FRONTEND) as client:
+        first_path = f"/api/intelligence/{evidence.first}"
+        summary_response = client.get(first_path)
+        assert summary_response.status_code == 200, summary_response.text
+        summary = summary_response.json()
+        assert summary["state"] == "completed"
+        assert summary["assessments"] == {
+            "active": 1,
+            "completed": 1,
+            "archived": 0,
+            "cancelled": 0,
+            "unknown": 0,
+            "total": 2,
+        }
+        assert summary["counts"]["batches"] == 2 and summary["counts"]["invalid"] == 1
+        assert summary["port_states"]["open"] == 1 and summary["directory_status"]["3xx"] == 1
+        assert any(item["imports"] == 2 for item in summary["activity"])
+        assert any(item["reason"] == "assessment_completed" for item in summary["timeline"])
+        matching = client.get(first_path + "/evidence", params={"kind": "directory", "status": 302})
+        assert matching.status_code == 200, matching.text
+        assert SECRET not in matching.text
+        record = matching.json()["items"][0]
+        assert record["normalized"] == "[redacted]" and record["origin"] == f"https://{SHARED}:443"
+        assert record["batch_id"]
+        assert (
+            client.get(first_path + "/evidence", params={"batch": record["batch_id"]}).json()[
+                "total"
+            ]
+            == 1
+        )
+        assert (
+            client.get(
+                f"/api/intelligence/{evidence.second}/evidence",
+                params={
+                    "batch": record["batch_id"],
+                },
+            ).json()["total"]
+            == 0
+        )
+        assert client.get(first_path, headers={"Host": "malicious.example.test"}).status_code == 400
+        assert (
+            client.get(first_path, headers={"Origin": "https://malicious.example.test"}).status_code
+            == 403
+        )
+        assert client.put("/api/system/health").status_code == 405
+    with ReadOnlyDatabase(evidence.path).connect(intelligence=True) as conn:
+        for query in ("SELECT fingerprint FROM import_batches", "DELETE FROM port_observations"):
+            with pytest.raises(sqlite3.DatabaseError):
+                conn.execute(query)
+    assert evidence.path.read_bytes() == original

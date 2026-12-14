@@ -1,8 +1,16 @@
-import { Globe2, LayoutDashboard, ListChecks, Server } from "lucide-react"
+import { Activity, ChartNoAxesCombined, Database, GitCompare, Globe2, LayoutDashboard, ListChecks, Network, Server, Table2, Waypoints, Workflow } from "lucide-react"
 
 export const navigation = [
   { path: "/", title: "Overview", icon: LayoutDashboard },
   { path: "/hostnames", title: "Hostnames", icon: Globe2 },
   { path: "/observations", title: "HTTP Observations", icon: Server },
   { path: "/audit", title: "Audit", icon: ListChecks },
+  { path: "/intelligence", title: "Assessment Intelligence", icon: Activity },
+  { path: "/workflow", title: "Workflow", icon: Workflow },
+  { path: "/assets", title: "Asset Graph", icon: Network },
+  { path: "/analytics", title: "Analytics", icon: ChartNoAxesCombined },
+  { path: "/evidence", title: "Evidence Explorer", icon: Table2 },
+  { path: "/timeline", title: "Assessment Timeline", icon: Waypoints },
+  { path: "/compare", title: "Compare Assessments", icon: GitCompare },
+  { path: "/system", title: "System Health", icon: Database },
 ] as const
