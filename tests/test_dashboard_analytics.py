@@ -186,6 +186,8 @@ def test_analytics_tracks_decisions_and_conflicting_projected_values(evidence: E
 
 
 def test_analytics_preserves_exact_aggregate_above_asset_cap(evidence: Evidence) -> None:
+    older = evidence.now - timedelta(days=120)
+    older_day = older.date().isoformat()
     context = [
         (str(evidence.first), f"asset-{index}.example.test", utc_text(evidence.now))
         for index in range(1200)
@@ -195,6 +197,10 @@ def test_analytics_preserves_exact_aggregate_above_asset_cap(evidence: Evidence)
         writer.executemany(
             "INSERT INTO hostname_observations VALUES (?,?,'load-test',?,?)",
             [(assessment, host, host, timestamp) for assessment, host, timestamp in context],
+        )
+        writer.execute(
+            "INSERT INTO hostname_observations VALUES (?,?,'older-source',?,?)",
+            (str(evidence.first), SHARED, SHARED, utc_text(older)),
         )
     with make_client(evidence.path) as client:
         response = client.get(_url(evidence), params={"page_size": 100})
@@ -206,3 +212,20 @@ def test_analytics_preserves_exact_aggregate_above_asset_cap(evidence: Evidence)
         assert report["counts"]["assets"] < 1203
         assert report["limits"]["asset_window"] == 1000
         assert report["limits"]["asset_truncated"] and report["limits"]["quality_truncated"]
+        dates = {"start": older_day, "end": older_day}
+        older_report = client.get(_url(evidence), params=dates).json()
+        stale = next(item for item in older_report["insights"] if item["rule"] == "stale_evidence")
+        reference = stale["evidence"][0]
+        assert stale["records"] == [reference["id"]]
+        assert reference["hostname"] == SHARED and reference["source"] == "older-source"
+        url = f"/api/intelligence/{evidence.first}/evidence"
+        assert client.get(url, params={"record": reference["id"]}).json()["total"] == 0
+        resolved = client.get(
+            url,
+            params={
+                "record": reference["id"],
+                "q": reference["hostname"],
+                "source": reference["source"],
+            },
+        ).json()
+        assert resolved["items"][0]["id"] == reference["id"]

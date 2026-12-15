@@ -25,6 +25,7 @@ const HealthPage = lazy(() => import("./pages/Intelligence").then(({ HealthPage 
 const IntelligencePage = lazy(() => import("./pages/Intelligence").then(({ IntelligencePage }) => ({ default: IntelligencePage })))
 const AdvancedAnalytics = lazy(() => import("./pages/AdvancedAnalytics").then(({ AdvancedAnalytics }) => ({ default: AdvancedAnalytics })))
 const HistoricalComparison = lazy(() => import("./pages/HistoricalComparison").then(({ HistoricalComparison }) => ({ default: HistoricalComparison })))
+const ReportBuilder = lazy(() => import("./pages/ReportBuilder").then(({ ReportBuilder }) => ({ default: ReportBuilder })))
 
 const intelligenceViews = {
   "/intelligence": "overview", "/workflow": "workflow", "/analytics": "analytics",
@@ -108,6 +109,8 @@ export function App() {
     if (showObservations) return <Observations key={assessmentKey} assessment={selected} refreshVersion={evidenceVersion}
       summary={overview} days={days} retrySummary={retryOverview} />
     if (showAudit) return <Audit key={`${assessmentKey}:${location.key}`} assessment={selected} refreshVersion={evidenceVersion} />
+    if (location.pathname === "/reports" && list.status === "ready") return <ReportBuilder key={assessmentKey} assessment={selected}
+      assessments={list.data} refreshVersion={evidenceVersion} />
     if (location.pathname === "/assets" && list.status === "ready") return <AssetGraph key={assessmentKey} assessment={selected} refreshVersion={evidenceVersion} assessments={list.data} />
     if (location.pathname === "/evidence") return <EvidenceExplorer key={`${assessmentKey}:${initialBatch ?? ""}:${initialRecord ?? ""}`} assessment={selected}
       refreshVersion={evidenceVersion} initialBatch={initialBatch} initialEvidence={initialEvidence} />

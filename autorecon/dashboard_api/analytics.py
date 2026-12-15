@@ -17,6 +17,7 @@ from autorecon.dashboard_api.intelligence import (
     _INVALID_REASONS,
     _PORT_STATES,
     Dataset,
+    EvidenceKind,
     EvidenceQuery,
     EvidenceRow,
     _batch_link,
@@ -131,6 +132,14 @@ class Freshness(Page[FreshnessItem]):
     counts: dict[str, int]
 
 
+class EvidenceReference(BaseModel):
+    id: str
+    kind: EvidenceKind
+    hostname: str
+    source: str | None
+    batch_id: UUID | None
+
+
 class Finding(BaseModel):
     id: str
     rule: str
@@ -140,6 +149,7 @@ class Finding(BaseModel):
     metric: int | float
     assessment_id: UUID
     records: list[str]
+    evidence: list[EvidenceReference]
     sources: list[str]
     action: str
     generated_at: datetime
@@ -469,6 +479,8 @@ def _finding(
     priority: Literal["review", "information"] = "review",
 ) -> Finding:
     samples = list(rows)[:_SUPPORT_LIMIT]
+    records = list(dict.fromkeys([*references, *(row.id for row in samples)]))[:_SUPPORT_LIMIT]
+    selected = set(records)
     return Finding(
         id=f"{assessment_id}:{rule}",
         rule=rule,
@@ -479,7 +491,18 @@ def _finding(
         assessment_id=assessment_id,
         generated_at=now,
         sources=sorted({row.source for row in samples if row.source}),
-        records=list(dict.fromkeys([*references, *(row.id for row in samples)]))[:_SUPPORT_LIMIT],
+        records=records,
+        evidence=[
+            EvidenceReference(
+                id=row.id,
+                kind=row.kind,
+                hostname=row.hostname,
+                source=row.source,
+                batch_id=row.batch_id,
+            )
+            for row in {row.id: row for row in samples}.values()
+            if row.id in selected
+        ],
         count_basis=basis,
         priority=priority,
     )

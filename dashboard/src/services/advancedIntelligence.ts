@@ -68,7 +68,7 @@ function finding(value: unknown, assessment: AssessmentSummary) {
   if (row.assessment_id !== assessment.assessment_id) return invalid()
   return {
     id: text(row.id), rule: text(row.rule), title: text(row.title), description: text(row.description), priority: text(row.priority),
-    metric: metric(row.metric), records: list(row.records, text, 100),
+    metric: metric(row.metric), records: list(row.records, text, 100), evidence: list(row.evidence ?? [], decodeRow, 8),
     sources: list(row.sources, text, 100), action: text(row.action), generatedAt: text(row.generated_at), basis: text(row.count_basis),
   }
 }

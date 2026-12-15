@@ -1,5 +1,7 @@
 # AutoRecon testing plan
 
+Phase 15 tests use disposable databases and synthetic evidence to cover report types, previews, provenance, scoped comparisons, export formats, snapshot preconditions, redaction, and artifact verification. Browser tests use the existing localhost workflow fixture. [Phase 15 audit](PHASE_15_AUDIT.md)
+
 Phase 14 analytics and historical comparison use synthetic SQLite fixtures to check pinned scope, UTC filtering, age classifications, quality rules, compatible and incompatible scope, and bounded pagination. Production browser smoke runs against a disposable database. [Phase 14 audit](PHASE_14_AUDIT.md)
 
 Phase 13 asset tests use disposable SQLite fixtures for extraction, deduplication, provenance, conflicts, history, search, limits, and scope isolation. The existing production browser smoke opens a real asset and follows its evidence link. Playwright tests graph controls and SVG download at mobile and desktop widths. [Phase 13 audit](PHASE_13_AUDIT.md)

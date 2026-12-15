@@ -20,6 +20,13 @@ _HEADINGS = {
     "imports": "Import history",
     "audit": "Audit history",
 }
+REPORT_TITLES = {
+    "executive": "Executive Summary",
+    "technical": "Technical Assessment Report",
+    "inventory": "Evidence Inventory Report",
+    "comparison": "Historical Comparison Report",
+    "quality": "Data Quality Report",
+}
 _CSV_COLUMNS = {
     key: tuple(field for field in columns if field != "metadata")
     + (
@@ -46,7 +53,7 @@ _HTML = """
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta http-equiv="Content-Security-Policy"
  content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>AutoRecon Assessment Report</title>
+<title>AutoRecon | {{ title }}</title>
 <style>
 :root{color:#162738;background:#eef2f5;font:16px/1.55 system-ui,sans-serif}
 body{margin:0}main{max-width:1100px;margin:auto;padding:2rem;overflow-wrap:anywhere}
@@ -60,21 +67,32 @@ dt{font-weight:650}dd{margin:0}dt,dd,td{overflow-wrap:anywhere}
 .table{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.86rem}
 th,td{text-align:left;vertical-align:top;padding:.55rem;border-bottom:1px solid #d4dde2}
 th{background:#e7f0f2}td{min-width:7rem;max-width:22rem}
+meter{display:block;width:100%;height:1.2rem;accent-color:#368990}
+.distribution{list-style:none;padding:0}.distribution li{margin:.65rem 0}
 @media(max-width:550px){main{padding:.6rem}header,section{padding:1rem}dl{display:block}dd{margin-bottom:.5rem}}
 @media print{body,main,section,header{background:white;color:#162738}main{padding:0}
 section{border:0;padding:0}.table{overflow:visible}td{min-width:0;font-size:.68rem}
-thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}}
+thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}
+.report-cover{break-after:page}.distribution{print-color-adjust:exact}}
 </style></head><body><main>
-<header><strong>AutoRecon</strong><h1>Security Assessment Report</h1>
+<header{% if meta.report_id %} class="report-cover"{% endif %}>
+<strong>AutoRecon</strong><h1>{{ title }}</h1>
 <p>{{ snapshot.assessment.assessment_id }} · {{ snapshot.assessment.state }}
  · schema {{ snapshot.report_schema_version }}</p>
 <p>Generated {{ meta.generated_at }} · {{ meta.software_version }}{% if meta.classification %}
  · {{ meta.classification }}{% endif %}</p></header>
 {% for heading, values in overview %}
 <section><h2>{{ heading }}</h2>
-{% if loop.first %}<p><span class="badge">Vulnerability severity: Unclassified</span></p>{% endif %}
+{% if loop.first and not meta.report_id %}
+<p><span class="badge">Vulnerability severity: Unclassified</span></p>{% endif %}
 <dl>{% for label, value in values %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
 </section>{% endfor %}
+{% if distribution %}
+<section><h2>Recorded evidence distribution</h2><ul class="distribution">
+{% for label, count in distribution %}<li>{{ label }} · {{ count }}
+<meter min="0" max="{{ distribution_max }}" value="{{ count }}" aria-label="{{ label }}"></meter>
+</li>{% endfor %}</ul></section>
+{% endif %}
 {% for heading, columns, records in sections %}
 <section><h2>{{ heading }}</h2>
 {% if records %}<div class="table"><table><thead><tr>
@@ -85,7 +103,7 @@ thead{display:table-header-group}tr{break-inside:avoid}h2{break-after:avoid}}
 {% else %}<p>No records available.</p>{% endif %}</section>
 {% endfor %}
 <section><h2>Methodology and limitations</h2><ul>
-{% for line in snapshot.methodology %}<li>{{ line }}</li>{% endfor %}
+{% for line in methodology %}<li>{{ line }}</li>{% endfor %}
 </ul><p>Snapshot SHA-256: {{ meta.snapshot_sha256 }}</p></section>
 </main></body></html>
 """
@@ -101,13 +119,14 @@ def display(value: object) -> str:
 
 
 def _overview(snapshot: dict) -> list:
-    return [
+    summary = snapshot["executive_summary"]
+    advanced = "sections" in snapshot
+    if advanced and "overview" not in snapshot["sections"]:
+        summary = {"evidence_counts": summary["evidence_counts"]}
+    overview = [
         (
             "Executive summary",
-            [
-                (key.replace("_", " "), display(value))
-                for key, value in snapshot["executive_summary"].items()
-            ],
+            [(key.replace("_", " "), display(value)) for key, value in summary.items()],
         ),
         (
             "Assessment overview",
@@ -116,28 +135,95 @@ def _overview(snapshot: dict) -> list:
                 for key, value in snapshot["assessment"].items()
             ],
         ),
-        (
-            "Authorized scope and exclusions",
-            [
-                (key.replace("_", " "), display(value))
-                for key, value in snapshot["authorized_scope"].items()
-            ],
-        ),
     ]
+    if not advanced or "scope" in snapshot["sections"]:
+        scope = snapshot["authorized_scope"]
+        overview.append(
+            (
+                "Authorized scope and exclusions",
+                [(key.replace("_", " "), display(value)) for key, value in scope.items()],
+            )
+        )
+    return overview
 
 
 def _sections(snapshot: dict) -> list:
+    if "sections" in snapshot:
+        return [
+            (
+                _HEADINGS.get(key, key.replace("_", " ").capitalize()),
+                list(dict.fromkeys(column for row in rows for column in row)),
+                rows,
+            )
+            for key, rows in snapshot["sections"].items()
+            if key not in {"overview", "scope"}
+        ]
     datasets = snapshot["evidence"] | {"imports": snapshot["imports"], "audit": snapshot["audit"]}
     return [(_HEADINGS[key], list(rows[0]) if rows else [], rows) for key, rows in datasets.items()]
 
 
+def _report_title(metadata: dict) -> str:
+    return REPORT_TITLES.get(metadata.get("report_type"), "Security Assessment Report")
+
+
+def _distribution(snapshot: dict) -> list[tuple[str, int]]:
+    if not snapshot.get("report", {}).get("charts"):
+        return []
+    counts = snapshot["executive_summary"]["evidence_counts"]
+    return [
+        (_HEADINGS[key], counts[key])
+        for key in ("hostnames", "http", "ports", "directories")
+        if key in counts
+    ]
+
+
+def _document_overview(snapshot: dict, metadata: dict) -> list:
+    overview = _overview(snapshot)
+    if "report_id" in metadata:
+        dates = metadata["reporting_period"]
+        period = (
+            f"{dates['start'] or 'Earliest retained date'} through "
+            f"{dates['end'] or 'latest retained date'} (UTC)"
+            if dates["start"] or dates["end"]
+            else "All retained dates"
+        )
+        details = [
+            ("Report ID", metadata["report_id"]),
+            ("Reporting period", period),
+            ("Data sources", ", ".join(metadata["data_sources"]) or "Unavailable"),
+        ]
+        if metadata["comparison_assessment_id"]:
+            details.extend(
+                [
+                    ("Comparison assessment", metadata["comparison_assessment_id"]),
+                    ("Comparison scope", display(metadata["comparison_scope_id"])),
+                    ("Comparison scope revision", display(metadata["comparison_scope_revision"])),
+                ]
+            )
+        overview.insert(0, ("Report details", details))
+    return overview
+
+
+def _methodology(snapshot: dict) -> list[str]:
+    return list(
+        dict.fromkeys(
+            [*snapshot["methodology"], *snapshot.get("report", {}).get("limitations", ())]
+        )
+    )
+
+
 def render_html(snapshot: dict, metadata: dict) -> bytes:
+    distribution = _distribution(snapshot)
     return _HTML_TEMPLATE.render(
         snapshot=snapshot,
         meta=metadata,
-        overview=_overview(snapshot),
+        title=_report_title(metadata),
+        overview=_document_overview(snapshot, metadata),
         sections=_sections(snapshot),
         display=display,
+        methodology=_methodology(snapshot),
+        distribution=distribution,
+        distribution_max=max(1, *(count for _, count in distribution)) if distribution else 1,
     ).encode("utf-8")
 
 
@@ -186,9 +272,35 @@ def render_csv(snapshot: dict) -> dict[str, bytes]:
     return files
 
 
+def render_intelligence_csv(snapshot: dict, metadata: dict) -> bytes:
+    """Write one CSV containing report metadata, selected sections and limitations."""
+    stream = StringIO(newline="")
+    writer = csv.writer(stream, quoting=csv.QUOTE_ALL)
+
+    def row(section: str, record: int, key: str, value: object) -> None:
+        writer.writerow(_spreadsheet_cell(cell) for cell in (section, record, key, value))
+
+    writer.writerow(("section", "record", "field", "value"))
+    for key, value in metadata.items():
+        row("Report metadata", 1, key, value)
+    for heading, values in _overview(snapshot):
+        for key, value in values:
+            row(heading, 1, key, value)
+    for heading, columns, records in _sections(snapshot):
+        if not records:
+            row(heading, 0, "coverage", "No records available.")
+        for index, record in enumerate(records, start=1):
+            for key in columns:
+                row(heading, index, key, record.get(key))
+    for index, limitation in enumerate(_methodology(snapshot), start=1):
+        row("Methodology and limitations", index, "limitation", limitation)
+    return stream.getvalue().encode("utf-8-sig")
+
+
 def render_pdf(snapshot: dict, metadata: dict) -> bytes:
     try:
         import reportlab
+        from reportlab.graphics.shapes import Drawing, Rect, String
         from reportlab.lib import colors
         from reportlab.lib.styles import ParagraphStyle
         from reportlab.pdfbase import pdfmetrics
@@ -225,7 +337,7 @@ def render_pdf(snapshot: dict, metadata: dict) -> bytes:
         output = BytesIO()
         document = SimpleDocTemplate(
             output,
-            title="AutoRecon Security Assessment Report",
+            title=f"AutoRecon | {_report_title(metadata)}",
             author="AutoRecon",
             topMargin=55,
             bottomMargin=50,
@@ -233,15 +345,21 @@ def render_pdf(snapshot: dict, metadata: dict) -> bytes:
         cover = snapshot["assessment"]
         story = [
             paragraph("AutoRecon", heading),
-            paragraph("Security Assessment Report", title),
+            paragraph(_report_title(metadata), title),
             paragraph(f"Assessment {cover['assessment_id']}"),
             paragraph(f"Lifecycle: {cover['state']} | Schema: {snapshot['report_schema_version']}"),
             paragraph(f"Generated {metadata['generated_at']} | {metadata['software_version']}"),
         ]
         if metadata["classification"]:
             story.append(paragraph(metadata["classification"]))
+        if "report_id" in metadata:
+            story.append(paragraph(f"Report ID: {metadata['report_id']}"))
         story += [Spacer(1, 20), paragraph("Report contents", heading)]
-        story.extend(paragraph(name) for name, _ in _overview(snapshot))
+        overview = _document_overview(snapshot, metadata)
+        story.extend(paragraph(name) for name, _ in overview)
+        distribution = _distribution(snapshot)
+        if distribution:
+            story.append(paragraph("Recorded evidence distribution"))
         story.extend(paragraph(name) for name, _, _ in _sections(snapshot))
         story.extend([paragraph("Methodology and limitations"), PageBreak()])
 
@@ -258,7 +376,7 @@ def render_pdf(snapshot: dict, metadata: dict) -> bytes:
                 ],
             )
 
-        for name, items in _overview(snapshot):
+        for name, items in overview:
             story.extend(
                 [
                     paragraph(name, heading),
@@ -268,6 +386,24 @@ def render_pdf(snapshot: dict, metadata: dict) -> bytes:
                     ),
                 ]
             )
+        if distribution:
+            story.append(paragraph("Recorded evidence distribution", heading))
+            chart = Drawing(document.width, 18 * len(distribution))
+            largest = max(1, *(count for _, count in distribution))
+            for index, (label, count) in enumerate(distribution, start=1):
+                y = chart.height - 18 * index + 3
+                chart.add(String(0, y, f"{label}: {count}", fontName=font.fontName, fontSize=9))
+                chart.add(
+                    Rect(
+                        175,
+                        y,
+                        (document.width - 178) * count / largest,
+                        9,
+                        fillColor=colors.HexColor("#368990"),
+                        strokeColor=None,
+                    )
+                )
+            story.append(chart)
         for name, columns, rows in _sections(snapshot):
             story.append(paragraph(name, heading))
             if rows:
@@ -291,7 +427,7 @@ def render_pdf(snapshot: dict, metadata: dict) -> bytes:
             else:
                 story.append(paragraph("No records available."))
         story.append(paragraph("Methodology and limitations", heading))
-        story.extend(paragraph(line) for line in snapshot["methodology"])
+        story.extend(paragraph(line) for line in _methodology(snapshot))
         story.append(paragraph(f"Snapshot SHA-256: {metadata['snapshot_sha256']}"))
         document.build(story, onFirstPage=page, onLaterPages=page)
         return output.getvalue()

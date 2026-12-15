@@ -1,5 +1,7 @@
 # Security requirements
 
+Dashboard report generation uses the existing localhost GET and read-only SQLite controls. It validates report settings, limits evidence sections and rendered artifacts, and supplies fixed filenames. Renderers escape HTML and neutralize spreadsheet formulas. Verification reads user-selected files in the browser. [Report integrity](REPORT_INTEGRITY.md)
+
 Analytics and historical comparison use the loopback dashboard's GET routes, exact frontend origin, SQLite read-only mode and column allowlist. Comparison resolves both assessment bindings inside one transaction. Time and threshold filters bind validated values. Issue examples link through redacted evidence and audit views. [Phase 14 audit](PHASE_14_AUDIT.md)
 
 Asset intelligence uses the same localhost, origin, pinned revision, and read-only controls as the rest of the dashboard. Links use stored evidence or explicitly approved scope rules. SVG export writes plain text labels from the rendered page. Asset filters and evidence record links stay within bounded, validated GET projections. [Phase 13 audit](PHASE_13_AUDIT.md)

@@ -100,6 +100,8 @@ Phase 13 asset inventory, graph relationships, and history are tracked in the [P
 
 Phase 14 advanced analytics and comparison are tracked in the [Phase 14 tasks](docs/PHASE_14_TASKS.md).
 
+Phase 15 report projection, export, and verification are tracked in the [Phase 15 tasks](docs/PHASE_15_TASKS.md).
+
 - [ ] Reconcile the scaffold against the Phase 0 specifications when those files are available.
 - [ ] Verify version checks with installed Subfinder, ProjectDiscovery HTTPX, and Nmap binaries.
 - [ ] Verify installation and the test suite on Linux.

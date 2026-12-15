@@ -1,13 +1,14 @@
 """The loopback assessment dashboard GET endpoints."""
 
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
-from pydantic import ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from autorecon import __version__
+from autorecon.core.exceptions import ConfigurationError, StorageError
 from autorecon.dashboard_api.analytics import AnalyticsQuery, AnalyticsReport, analytics_report
 from autorecon.dashboard_api.assets import (
     AssetDetail,
@@ -54,12 +55,29 @@ from autorecon.dashboard_api.schemas import (
     ScopedPage,
     hostname_value,
 )
+from autorecon.reporting.export import (
+    ExportFormat,
+    build_intelligence_artifact,
+    intelligence_metadata,
+)
+from autorecon.reporting.intelligence import ReportQuery, collect_intelligence_report
 
 router = APIRouter(prefix="/api")
 AssessmentID = Annotated[
     str, Path(pattern=r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 ]
 AssetID = Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")]
+
+
+class ReportRequest(ReportQuery):
+    format: Literal["json", "csv", "html", "pdf"] | None = None
+    expected_snapshot: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+
+    @model_validator(mode="after")
+    def snapshot_requires_export(self):
+        if self.expected_snapshot is not None and self.format is None:
+            raise ValueError("A snapshot precondition requires an export format.")
+        return self
 
 
 def database_for(request: Request) -> ReadOnlyDatabase:
@@ -120,6 +138,31 @@ def assessment_comparison(
     return _read_intelligence(
         database, lambda conn: historical_comparison(conn, UUID(assessment_id), query)
     )
+
+
+@router.get("/intelligence/{assessment_id}/report")
+def assessment_report(
+    assessment_id: AssessmentID, query: Annotated[ReportRequest, Query()], database: Database
+) -> dict:
+    snapshot = _read_intelligence(
+        database, lambda conn: collect_intelligence_report(conn, UUID(assessment_id), query)
+    )
+    try:
+        metadata = intelligence_metadata(snapshot)
+        if query.format is None:
+            return {"metadata": metadata, "snapshot": snapshot}
+        if (
+            query.expected_snapshot is not None
+            and query.expected_snapshot != metadata["snapshot_sha256"]
+        ):
+            raise DashboardError(
+                409, "snapshot_changed", "Evidence changed. Refresh the report preview."
+            )
+        return build_intelligence_artifact(snapshot, ExportFormat(query.format))
+    except (ConfigurationError, StorageError):
+        raise DashboardError(
+            422, "report_export_failed", "The selected report could not be rendered."
+        ) from None
 
 
 @router.get("/system/health")

@@ -1,4 +1,5 @@
-import { mkdir, readFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
 import { join } from "node:path"
 import { chromium, expect } from "@playwright/test"
 
@@ -188,6 +189,8 @@ try {
   await page.getByRole("spinbutton", { name: "Recent threshold (days)" }).fill("7")
   await page.getByRole("button", { name: "Apply analytics filters" }).click()
   expect((await thresholdResponse).status()).toBe(200)
+  await page.getByRole("combobox", { name: "Historical comparison assessment" }).selectOption(second)
+  await expect(page.getByText("Equivalent scope rules across pinned revisions.")).toBeVisible()
 
   await page.goto(`${frontend}/compare?overviewAssessment=${first}&comparison=historical`)
   await expect(page.getByRole("heading", { name: "Historical assessment comparison", exact: true })).toBeVisible()
@@ -207,6 +210,44 @@ try {
   await expect(page.getByRole("table", { name: "Recorded evidence age", exact: true })).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391)
   await capture("mobile-analytics")
+
+  await page.setViewportSize({ width: 1280, height: 850 })
+  await page.goto(`${frontend}/reports?overviewAssessment=${first}`)
+  await expect(page.getByRole("heading", { name: "Report builder", exact: true })).toBeVisible()
+  await page.getByLabel("Report type").selectOption("technical")
+  await page.getByRole("button", { name: "Preview report", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Report preview", exact: true })).toBeVisible()
+  await page.getByLabel("Export format").selectOption("json")
+  await page.getByRole("button", { name: "Generate export", exact: true }).click()
+  const [reportDownload] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Download report", exact: true }).click(),
+  ])
+  const [manifestDownload] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Download manifest", exact: true }).click(),
+  ])
+  const reportBytes = await readFile(await reportDownload.path())
+  const manifest = JSON.parse(await readFile(await manifestDownload.path(), "utf8"))
+  expect(manifest.metadata.report_type).toBe("technical")
+  expect(manifest.metadata.assessment_id).toBe(first)
+  expect(manifest.artifact_sha256[reportDownload.suggestedFilename()]).toBe(createHash("sha256").update(reportBytes).digest("hex"))
+  expect(reportBytes.toString()).not.toContain("sample-secret-that-must-not-be-returned")
+  await page.getByLabel("Saved manifest (optional)").setInputFiles(await manifestDownload.path())
+  await page.getByLabel("Local report file").setInputFiles(await reportDownload.path())
+  await page.getByRole("button", { name: "Verify report", exact: true }).click()
+  await expect(page.getByText("Report checksum matches.", { exact: true })).toBeVisible()
+  await page.getByLabel("Local report file").setInputFiles({ name: "report.json", mimeType: "application/json", buffer: Buffer.from("{}") })
+  await page.getByRole("button", { name: "Verify report", exact: true }).click()
+  await expect(page.getByText("Report checksum differs from the saved artifact digest.", { exact: true })).toBeVisible()
+  const reportCaptures = process.env.AUTORECON_PHASE15_CAPTURES
+  if (reportCaptures) {
+    await mkdir(reportCaptures, { recursive: true })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: join(reportCaptures, "report-builder.png") })
+    await writeFile(join(reportCaptures, "report.json"), reportBytes)
+    await writeFile(join(reportCaptures, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n")
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391)
   expect(unexpected).toEqual([])
   expect(cspErrors).toEqual([])
 } finally {

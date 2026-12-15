@@ -146,6 +146,10 @@ def _sources(records: dict[str, EvidenceRow]) -> list[str]:
 Edge = tuple[str, str, RelationshipType]
 
 
+def asset_id(kind: AssetType, value: str) -> str:
+    return sha256(f"{kind}\0{value}".encode()).hexdigest()
+
+
 @dataclass
 class Inventory:
     scope: AssetScope
@@ -154,7 +158,7 @@ class Inventory:
     evidence: list[EvidenceRow] = field(default_factory=list)
 
     def add(self, kind: AssetType, value: str, row: EvidenceRow | None = None) -> str:
-        identifier = sha256(f"{kind}\0{value}".encode()).hexdigest()
+        identifier = asset_id(kind, value)
         node = self.nodes.setdefault(identifier, Node(kind, value))
         if row is not None:
             node.records[row.id] = row

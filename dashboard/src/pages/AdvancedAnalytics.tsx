@@ -11,6 +11,8 @@ import { analyticsPageSize, freshnessCategories, loadAnalytics } from "../servic
 import type { AnalyticsFilters, AnalyticsReport } from "../services/advancedIntelligence"
 import { evidenceLocation } from "../services/assets"
 import type { AssessmentSummary } from "../services/contracts"
+import type { IntelligenceEvidence } from "../services/intelligenceEvidence"
+import { HistoricalChangesSummary } from "./HistoricalChangesSummary"
 import { Chart, countLabel, Metrics } from "./IntelligenceCharts"
 import "./intelligence.css"
 import "./advancedIntelligence.css"
@@ -40,7 +42,7 @@ function TrendPanel({ data }: { data: AnalyticsReport }) {
   const rows = [...data.trends].sort((a, b) => a.date.localeCompare(b.date)).map((row) => {
     const values = group === "activity" ? [row.evidence, row.assets, row.imports, row.importedEvidence, row.activity]
       : group === "quality" ? [row.rejectionRate, row.duplicateRate]
-      : names.map((name) => row[group][name] ?? null)
+      : names.map((name) => row[group][name] ?? (Object.keys(row[group]).length ? 0 : null))
     return { date: row.date, time: Date.parse(row.date), ...Object.fromEntries(names.map((name, index) => [name, values[index]])) }
   })
   const plotted = rows.flatMap((row, index) => {
@@ -81,7 +83,13 @@ function TrendPanel({ data }: { data: AnalyticsReport }) {
   </section>
 }
 
-function EvidenceReference({ assessment, id }: { assessment: AssessmentSummary; id: string }) {
+function EvidenceReference({ assessment, id, observation }: { assessment: AssessmentSummary; id: string; observation?: IntelligenceEvidence }) {
+  if (observation) return <Link className="intel-batch" to={evidenceLocation(assessment, observation)}><code>{id}</code></Link>
+  const batch = /^batch:([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i.exec(id)
+  if (batch) {
+    const query = new URLSearchParams({ overviewAssessment: assessment.assessment_id, intelBatch: batch[1] })
+    return <Link className="intel-batch" to={`/evidence?${query}`}><code>{id}</code></Link>
+  }
   const match = /^(hostname|http|port|directory):[\da-f]+$/i.exec(id)
   if (!match) return <code>{id}</code>
   const query = new URLSearchParams({ overviewAssessment: assessment.assessment_id, intelRecord: id, intelKind: match[1] })
@@ -95,14 +103,18 @@ function Findings({ title, items, assessment }: { title: string; items: Analytic
       <p>{item.rule === "high_rejection_rate" ? percent.format(item.metric) : countLabel(item.metric)} · {item.basis === "window" ? "Reviewed window" : "Recorded total"}</p>
       {item.sources.length > 0 && <p>Sources: {item.sources.join(", ")}</p>}
       <p>{item.action}</p>
-      {item.records.length > 0 && <ul className="analysis-references">{item.records.map((id) => <li key={id}><EvidenceReference assessment={assessment} id={id} /></li>)}</ul>}
+      {item.records.length > 0 && <ul className="analysis-references">{item.records.map((id) => <li key={id}>
+        <EvidenceReference assessment={assessment} id={id} observation={item.evidence.find((row) => row.id === id)} />
+      </li>)}</ul>}
       <small>Rule: {item.rule} · <code>{item.id}</code></small>
       <small>Assessment {assessment.assessment_id} · <time dateTime={item.generatedAt}>{item.generatedAt}</time></small>
     </li>)}</ul> : <p className="muted">No rules triggered for the available data.</p>}
   </section>
 }
 
-function Summary({ data, assessment }: { data: AnalyticsReport; assessment: AssessmentSummary }) {
+function Summary({ data, assessment, assessments, refreshVersion }: {
+  data: AnalyticsReport; assessment: AssessmentSummary; assessments: AssessmentSummary[]; refreshVersion: number;
+}) {
   const query = new URLSearchParams({ overviewAssessment: assessment.assessment_id, comparison: "historical" })
   return <section className="intel-panel">
     <h2>Analyst summary</h2>
@@ -117,6 +129,8 @@ function Summary({ data, assessment }: { data: AnalyticsReport; assessment: Asse
       ["Import provenance", data.limits.batchHistory ? "Recorded batch history available" : "Batch history unavailable"],
     ]} />
     {data.insights.length > 0 && <div><h3>Next review actions</h3><ul>{[...new Set(data.insights.map((item) => item.action))].slice(0, 4).map((action) => <li key={action}>{action}</li>)}</ul></div>}
+    <HistoricalChangesSummary assessment={assessment} assessments={assessments}
+      filters={{ start: data.start ?? "", end: data.end ?? "" }} refreshVersion={refreshVersion} />
     <Link className="intel-batch" to={`/compare?${query}`}>Review historical changes</Link>
   </section>
 }
@@ -172,7 +186,7 @@ export function AdvancedAnalytics({ assessment, assessments, refreshVersion }: {
     {result.status === "error" && <ErrorState title="Could not load advanced analytics" description={result.message}
       onRetry={() => setRetry((value) => value + 1)} actionLabel="Retry" />}
     {data && <>
-      <Summary data={data} assessment={assessment} />
+      <Summary data={data} assessment={assessment} assessments={assessments} refreshVersion={refreshVersion} />
       <Metrics data={[...Object.entries(lifecycle).map(([key, label]) => [label, data.assessments[key] ?? null] as const),
         ...((data.assessments.unknown ?? 0) > 0 ? [["Unrecorded lifecycle", data.assessments.unknown] as const] : []),
         ...((data.assessments.cancelled ?? 0) > 0 ? [["Cancelled assessments", data.assessments.cancelled] as const] : []),
