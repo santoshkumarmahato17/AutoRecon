@@ -1,0 +1,15 @@
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'autorecon/dashboard_api/repository.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/src/charts/ObservationSummary.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/src/pages/Observations.test.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/src/pages/Overview.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/src/services/client.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/src/services/csvExport.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/src/styles.css', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/tests/responsive.spec.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'dashboard/vite.config.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/DASHBOARD_API.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/DASHBOARD_ARCHITECTURE.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/DASHBOARD_SECURITY.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/DASHBOARD_TASKS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_dashboard_api.py', LF will be replaced by CRLF the next time Git touches it

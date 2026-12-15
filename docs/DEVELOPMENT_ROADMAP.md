@@ -16,5 +16,9 @@ The original roadmap consists of 12 phases numbered 0 through 11. Phase names pr
 | 9 | Database and scan history | Local database management and assessment history. See the [Phase 9 audit](PHASE_9_AUDIT.md) for implementation and verification status. |
 | 10 | Reporting system | Offline assessment exports in JSON, CSV, HTML, and PDF. See the [Phase 10 audit](PHASE_10_AUDIT.md). |
 | 11 | Testing and GitHub release | Local release candidate preparation and verification. See the [Phase 11 audit](PHASE_11_AUDIT.md). |
+| 12 | Intelligence and visualization | Read-only intelligence dashboard and evidence views. See the [Phase 12 audit](PHASE_12_AUDIT.md). |
+| 13 | Asset intelligence | Scoped asset inventory, graph, and relationship history. See the [Phase 13 audit](PHASE_13_AUDIT.md). |
+| 14 | Historical analytics | Advanced trends, freshness, quality rules and comparison. See the [Phase 14 audit](PHASE_14_AUDIT.md). |
+| 15 | Evidence intelligence and advanced reporting | Dashboard report builder, bounded snapshots, artifact export and verification. See the [Phase 15 audit](PHASE_15_AUDIT.md). |
 
 The [security requirements](SECURITY.md) and [testing plan](TESTING.md) record the Phase 3 design and its offline acceptance checks.

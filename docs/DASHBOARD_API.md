@@ -20,6 +20,10 @@ Paginated responses contain `items`, `page`, `page_size`, and `total`. Defaults 
 
 ### Intelligence projections
 
+`GET /api/intelligence/{assessment_id}/report` previews one of the `executive`, `technical`, `inventory`, `comparison`, or `quality` report types. It accepts inclusive UTC `start` and `end`, optional `sections`, `charts`, `evidence_details`, `comparison`, `page`, and `page_size`. The comparison ID is an assessment UUID. Response metadata identifies the report and canonical snapshot. The preview includes only the selected read-only projection.
+
+Supply `format=json`, `csv`, `html`, or `pdf` to get a fixed filename, media type, base64 artifact, report metadata, and SHA-256 map. With `expected_snapshot`, the server returns `409` when the retained snapshot has changed since the preview. The API does not take a file path. [Report generation](REPORT_GENERATION.md)
+
 | Phase 14 GET endpoint | Contract |
 |---|---|
 | `/api/intelligence/{assessment_id}/analytics` | Assessment and scope statistics, evidence and status distributions, UTC activity, paginated freshness records, quality issues and rule-based analyst insights. `start` and `end` filter up to 366 inclusive UTC dates. A single bound supplies a 90-day range. `recent_days` and `stale_days` default to 30 and 90. Freshness pages contain at most 100 items. |

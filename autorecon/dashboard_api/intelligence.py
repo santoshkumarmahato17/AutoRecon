@@ -631,6 +631,11 @@ def _activity(
 def _timeline(
     conn: DashboardConnection,
     assessment: AssessmentSummary,
+    *,
+    start: date | None = None,
+    end: date | None = None,
+    include_batches: bool = True,
+    limit: int = TIMELINE_LIMIT,
 ) -> tuple[list[TimelineEvent], bool]:
     join, binding, prefix = _batch_link(conn, "audit_events", assessment.revision)
     statements = [
@@ -644,19 +649,25 @@ def _timeline(
         """
     ]
     params = [*prefix, str(assessment.scope_id), assessment.revision, str(assessment.assessment_id)]
-    if "import_batches" in conn.optional_tables:
+    if start is not None and end is not None:
+        statements[0] += f" AND ({reported_day('e.occurred_at')}) BETWEEN ? AND ?"
+        params.extend((start.isoformat(), end.isoformat()))
+    if include_batches and "import_batches" in conn.optional_tables:
         statements.append(
             """SELECT 'batch:' || batch_id AS id, imported_at AS timestamp,
                     'import_batch' AS category, 'import_recorded' AS reason, 1, batch_id
                FROM import_batches WHERE assessment_id = ? AND scope_revision = ?"""
         )
         params.extend((str(assessment.assessment_id), assessment.revision))
+        if start is not None and end is not None:
+            statements[-1] += f" AND ({reported_day('imported_at')}) BETWEEN ? AND ?"
+            params.extend((start.isoformat(), end.isoformat()))
     rows = conn.execute(
         " UNION ALL ".join(statements) + " ORDER BY timestamp DESC, id DESC LIMIT ?",
-        [*params, TIMELINE_LIMIT + 1],
+        [*params, limit + 1],
     ).fetchall()
     events = []
-    for row in rows[:TIMELINE_LIMIT]:
+    for row in rows[:limit]:
         stamp = _safe_timestamp(row["timestamp"])
         if stamp is None:
             continue
@@ -676,7 +687,7 @@ def _timeline(
                 batch_id=_safe_uuid(row["batch_id"]),
             )
         )
-    return events, len(rows) > TIMELINE_LIMIT
+    return events, len(rows) > limit
 
 
 def approved_domains(

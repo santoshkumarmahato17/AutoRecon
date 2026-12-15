@@ -4,6 +4,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+from base64 import b64decode
 from contextlib import ExitStack, closing
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ from autorecon.dashboard_api import main
 from autorecon.dashboard_api.config import DEFAULT_PORT, HOST, DashboardConfig
 from autorecon.dashboard_api.database import ReadOnlyDatabase
 from autorecon.dashboard_api.schemas import utc_text
+from autorecon.reporting.export import verify_report
 from autorecon.storage.assessment_history import AssessmentHistory, AssessmentState
 from autorecon.storage.database import DATABASE_VERSION, migrate_database
 from autorecon.storage.scope_review import RevisionReason, ScopeReview
@@ -149,6 +151,57 @@ def make_client(db: Path | None, origin: str | None = None) -> TestClient:
 
 def url(assessment: UUID, view: str) -> str:
     return f"/api/assessments/{assessment}/{view}"
+
+
+def test_dashboard_report_exports_match_preview_and_verify(
+    evidence: Evidence, tmp_path: Path
+) -> None:
+    endpoint = f"/api/intelligence/{evidence.first}/report"
+    params = {"report_type": "technical"}
+    unchanged = sha256(evidence.path.read_bytes()).digest()
+    with make_client(evidence.path, FRONTEND) as client:
+        preview = client.get(endpoint, params=params)
+        assert preview.status_code == 200, preview.text
+        assert SECRET not in preview.text
+        metadata = preview.json()["metadata"]
+        token = metadata["snapshot_sha256"]
+        assert metadata["assessment_id"] == str(evidence.first)
+        assert metadata["scope_revision"] == 1
+        for format_ in ("json", "csv", "html", "pdf"):
+            response = client.get(
+                endpoint, params=params | {"format": format_, "expected_snapshot": token}
+            )
+            assert response.status_code == 200, response.text
+            bundle = response.json()
+            filename = bundle["filename"]
+            assert filename == f"report.{format_}"
+            artifact = b64decode(bundle["content_base64"], validate=True)
+            assert SECRET.encode() not in artifact
+            assert bundle["metadata"]["snapshot_sha256"] == token
+            assert bundle["metadata"]["report_id"] == metadata["report_id"]
+            folder = tmp_path / format_
+            folder.mkdir()
+            (folder / filename).write_bytes(artifact)
+            (folder / "manifest.json").write_text(
+                json.dumps({key: bundle[key] for key in ("metadata", "artifact_sha256")}),
+                encoding="utf-8",
+            )
+            assert verify_report(folder) == token
+        assert client.get(endpoint, params={"format": "all"}).status_code == 422
+        assert client.get(endpoint, params={"output": "../../outside"}).status_code == 422
+        assert client.post(endpoint).status_code == 405
+        assert (
+            client.get(endpoint, headers={"Origin": "https://foreign.example.test"}).status_code
+            == 403
+        )
+    assert sha256(evidence.path.read_bytes()).digest() == unchanged
+    ScopeReview(evidence.path, clock=lambda: evidence.now).import_hostnames(
+        evidence.first, "example.test", ["after-preview.example.test"], source="report-check"
+    )
+    with make_client(evidence.path) as client:
+        stale = client.get(endpoint, params=params | {"format": "json", "expected_snapshot": token})
+        assert stale.status_code == 409
+        assert stale.json()["error"]["code"] == "snapshot_changed"
 
 
 def test_health_ready_and_no_mutations(evidence: Evidence) -> None:

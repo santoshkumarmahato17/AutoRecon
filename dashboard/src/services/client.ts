@@ -9,6 +9,7 @@ const messages = {
   invalid: "The local backend returned an unexpected response.",
   timeout: "The local backend took too long to respond. Try again.",
   query: "Check the request filters before trying again.",
+  snapshot: "Evidence changed since the preview. Refresh the report preview before exporting.",
 }
 
 export class DashboardApiError extends Error {
@@ -76,6 +77,9 @@ export function createDashboardClient(base = import.meta.env.VITE_API_BASE_URL, 
         referrerPolicy: "no-referrer", signal: controller.signal,
       })
       checkCancellation()
+      if (response.status === 409 && /^\/api\/intelligence\/[^/]+\/report(?:\?|$)/.test(path)) {
+        throw new DashboardApiError("snapshot")
+      }
       if (!response.ok) throw new DashboardApiError("http")
       try {
         const body: unknown = await response.json()
@@ -99,7 +103,7 @@ export function createDashboardClient(base = import.meta.env.VITE_API_BASE_URL, 
     intelligenceRead<T>(path: string, decode: (data: unknown) => T, signal: AbortSignal) {
       const location = path.split("?", 1)[0]
       if (location !== "/api/system/health") {
-        const match = /^\/api\/intelligence\/([^/]+)(?:\/(?:evidence|analytics|comparison|assets(?:\/[0-9a-f]{64}(?:\/history)?)?))?$/.exec(location)
+        const match = /^\/api\/intelligence\/([^/]+)(?:\/(?:evidence|analytics|comparison|report|assets(?:\/[0-9a-f]{64}(?:\/history)?)?))?$/.exec(location)
         if (!match || !isAssessmentId(match[1])) throw new DashboardApiError("query")
       }
       return get(path, decode, signal)

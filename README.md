@@ -232,6 +232,8 @@ Open [Assessment Intelligence](http://127.0.0.1:4173/intelligence) to explore wo
 
 Open **Advanced analytics** from Analytics to review recorded trends, freshness, data quality, and analyst insights. Use **Historical comparison** from Compare Assessments to review changes between pinned datasets. [Analytics guide](docs/ANALYTICS_AND_INSIGHTS.md) · [Historical comparison](docs/HISTORICAL_COMPARISON.md)
 
+Open **Reports** to preview and export executive, technical, inventory, historical comparison, and data-quality reports. Download the report and its SHA-256 manifest for verification. [Report generation](docs/REPORT_GENERATION.md)
+
 ### Dashboard API Endpoints (GET Only)
 
 - `GET /api/health`

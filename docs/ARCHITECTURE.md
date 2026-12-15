@@ -1,5 +1,7 @@
 # AutoRecon architecture
 
+Phase 15 extends the Phase 10 report renderers with dashboard previews and exports over the existing asset and analytics projections. A read-only snapshot binds the sections, report parameters and comparison revisions before the renderer creates an artifact and manifest. [Evidence intelligence architecture](EVIDENCE_INTELLIGENCE_ARCHITECTURE.md)
+
 Phase 14 adds advanced analytics and historical comparison to the existing dashboard. Both projections reuse assessment-bound, read-only SQLite snapshots, validated evidence, and recorded import provenance. [Analytics architecture](ANALYTICS_ARCHITECTURE.md)
 
 Phase 13 uses the Phase 12 scoped evidence reads to derive paginated asset inventory, provenance links, and history at request time. The existing graph route consumes the same projections and exports its visible SVG using text nodes. [Asset intelligence architecture](ASSET_INTELLIGENCE_ARCHITECTURE.md)

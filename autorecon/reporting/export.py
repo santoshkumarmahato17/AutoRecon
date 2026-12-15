@@ -1,6 +1,7 @@
 """Publish and verify local report bundles without touching assessment storage."""
 
 import json
+from base64 import b64encode
 from datetime import UTC, datetime
 from enum import StrEnum
 from hashlib import sha256
@@ -10,13 +11,22 @@ from tempfile import mkdtemp
 
 from autorecon import __version__
 from autorecon.core.exceptions import ConfigurationError, StorageError
-from autorecon.reporting.render import CSV_FILES, render_csv, render_html, render_pdf
+from autorecon.reporting.render import (
+    CSV_FILES,
+    REPORT_TITLES,
+    render_csv,
+    render_html,
+    render_intelligence_csv,
+    render_pdf,
+)
 from autorecon.reporting.snapshot import REPORT_VERSION
 from autorecon.utils.file_manager import resolve_local_path
 
 _MANIFEST = "manifest.json"
 _MAX_MANIFEST = 4 * 1024 * 1024
 _MAX_ARTIFACT = 256 * 1024 * 1024
+_MAX_INTELLIGENCE_ARTIFACT = 4 * 1024 * 1024
+_MAX_INTELLIGENCE_SNAPSHOT = 2 * 1024 * 1024
 
 
 class ExportFormat(StrEnum):
@@ -32,6 +42,14 @@ class Classification(StrEnum):
     INTERNAL = "Internal"
     CONFIDENTIAL = "Confidential"
     RESTRICTED = "Restricted"
+
+
+_CONTENT_TYPES = {
+    ExportFormat.JSON: "application/json",
+    ExportFormat.CSV: "text/csv",
+    ExportFormat.HTML: "text/html",
+    ExportFormat.PDF: "application/pdf",
+}
 
 
 def canonical_bytes(value: object) -> bytes:
@@ -62,6 +80,66 @@ def _names(format_: ExportFormat) -> set[str]:
     if format_ == ExportFormat.CSV:
         return set(CSV_FILES)
     return {f"report.{format_.value}"}
+
+
+def intelligence_metadata(snapshot: dict, *, generated_at: datetime | None = None) -> dict:
+    """Identify an advanced report by the canonical bytes of its captured snapshot."""
+    parameters = snapshot["report"]
+    assessment = snapshot["assessment"]
+    report_type = parameters["report_type"]
+    if report_type not in REPORT_TITLES:
+        raise ConfigurationError("Choose a supported report type.")
+    captured = canonical_bytes(snapshot)
+    if len(captured) > _MAX_INTELLIGENCE_SNAPSHOT:
+        raise StorageError("The report snapshot exceeds the supported size.")
+    digest = sha256(captured).hexdigest()
+    return {
+        "report_id": f"report-{digest[:24]}",
+        "report_type": report_type,
+        "generated_at": (generated_at or datetime.now(UTC)).isoformat(),
+        "software_version": __version__,
+        "report_schema_version": snapshot["report_schema_version"],
+        "assessment_id": assessment["assessment_id"],
+        "assessment_status": assessment["state"],
+        "scope_id": assessment["scope_id"],
+        "scope_revision": assessment["scope_revision"],
+        "comparison_assessment_id": parameters.get("comparison"),
+        "comparison_scope_id": parameters.get("comparison_scope_id"),
+        "comparison_scope_revision": parameters.get("comparison_scope_revision"),
+        "reporting_period": {"start": parameters.get("start"), "end": parameters.get("end")},
+        "report_parameters": parameters,
+        "classification": None,
+        "data_sources": parameters.get("data_sources", []),
+        "evidence_counts": snapshot["executive_summary"]["evidence_counts"],
+        "import_batch_ids": [item["batch_id"] for item in snapshot["imports"]],
+        "snapshot_sha256": digest,
+    }
+
+
+def build_intelligence_artifact(snapshot: dict, format_: ExportFormat) -> dict:
+    """Render an advanced report and companion digest metadata in memory."""
+    if format_ not in _CONTENT_TYPES:
+        raise ConfigurationError("Choose JSON, CSV, HTML, or PDF for an advanced report.")
+    metadata = intelligence_metadata(snapshot) | {"export_format": format_.value}
+    if format_ == ExportFormat.JSON:
+        contents = _pretty_json({"metadata": metadata, "snapshot": snapshot})
+    else:
+        render = {
+            ExportFormat.CSV: render_intelligence_csv,
+            ExportFormat.HTML: render_html,
+            ExportFormat.PDF: render_pdf,
+        }[format_]
+        contents = render(snapshot, metadata)
+    if len(contents) > _MAX_INTELLIGENCE_ARTIFACT:
+        raise StorageError("The rendered report exceeds the supported size.")
+    filename = f"report.{format_.value}"
+    return {
+        "metadata": metadata,
+        "filename": filename,
+        "content_type": _CONTENT_TYPES[format_],
+        "content_base64": b64encode(contents).decode("ascii"),
+        "artifact_sha256": {filename: sha256(contents).hexdigest()},
+    }
 
 
 def write_report(
@@ -146,8 +224,20 @@ def verify_report(directory: Path) -> str:
         manifest = json.loads(data)
         metadata = manifest["metadata"]
         hashes = manifest["artifact_sha256"]
-        expected = _names(ExportFormat(metadata["export_format"]))
+        format_ = ExportFormat(metadata["export_format"])
         snapshot_hash = metadata["snapshot_sha256"]
+        advanced = "report_type" in metadata
+        if advanced:
+            if (
+                metadata["report_type"] not in REPORT_TITLES
+                or format_ not in _CONTENT_TYPES
+                or not _hash(snapshot_hash)
+                or metadata["report_id"] != f"report-{snapshot_hash[:24]}"
+            ):
+                raise ValueError("Invalid advanced report manifest.")
+            expected = {f"report.{format_.value}"}
+        else:
+            expected = _names(format_)
         if (
             metadata["report_schema_version"] != REPORT_VERSION
             or set(hashes) != expected
@@ -156,6 +246,8 @@ def verify_report(directory: Path) -> str:
             raise ValueError("Invalid report manifest.")
         for name in sorted(expected):
             path = _report_file(folder, name)
+            if advanced and path.stat().st_size > _MAX_INTELLIGENCE_ARTIFACT:
+                raise ValueError("Report file exceeds verification limit.")
             with path.open("rb") as stream:
                 digest = sha256()
                 while chunk := stream.read(65536):
