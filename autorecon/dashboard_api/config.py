@@ -1,8 +1,10 @@
 """Startup configuration for the local dashboard process."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from autorecon.config import MonitoringSettings
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -14,6 +16,8 @@ class DashboardConfig:
     database: Path | None = None
     port: int = DEFAULT_PORT
     frontend_origin: str | None = None
+    monitoring: MonitoringSettings = field(default_factory=MonitoringSettings)
+    event_db: Path | None = None
 
     def __post_init__(self) -> None:
         if type(self.port) is not int or not 1 <= self.port <= 65_535:

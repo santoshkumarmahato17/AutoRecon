@@ -90,3 +90,11 @@ The caller owns scope approval, database-dependent decisions, duplicate handling
 The existing assessment row remains the authoritative link between an assessment UUID and its pinned scope revision. Phase 9 adds lifecycle and import history to that local database. The scope repository checks lifecycle state on the same connection and within the same write transaction that commits evidence. Validation workers continue to process bounded records without SQLite access. This keeps lifecycle transitions, observation rows, import summaries, and audit decisions consistent with the assessment binding.
 
 Database administration uses the existing Typer application and explicit local operations. Read-only inspection does not run migrations. Backups use SQLite snapshots. Restore requires an explicit command and protects an existing destination. The dashboard retains its read-only API and does not expose database administration. See the [Phase 9 audit](PHASE_9_AUDIT.md) and [database design](DATABASE.md).
+## Notification monitoring
+
+Phase 16 projects existing assessment, audit and import records through the read-only dashboard database connection. It keeps typed source references and bounded query windows instead of adding a persistent event queue. See the [event monitoring architecture](EVENT_MONITORING_ARCHITECTURE.md).
+## Shared history and tool adapters
+
+CLI operations publish fixed events into a separate SQLite journal after their own transaction boundaries. The dashboard reads and merges that history. Offline adapters normalize supplied tool data for the existing importers, which remain responsible for evidence writes. [Shared history](SHARED_EVENT_HISTORY.md) · [Tool integration plan](PHASE_17_IMPLEMENTATION_PLAN.md)
+
+Phase 17B adds a read-only target preflight to the existing evidence CLI. It uses the assessment's pinned approval and retained hostname findings, then rechecks the approval before reporting an offline result. [Tool evidence lifecycle](TOOL_EXECUTION_LIFECYCLE.md)

@@ -4,7 +4,7 @@ import json
 import sqlite3
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -17,6 +17,17 @@ from autorecon.models.port_observations import PortImportSummary
 type ImportSummary = (
     HostnameImportSummary | HTTPImportSummary | PortImportSummary | DirectoryImportSummary
 )
+
+
+@dataclass
+class ImportTrace:
+    """Transaction evidence consumed after the import call returns."""
+
+    batch_id: UUID | None = None
+    rolled_back: bool = False
+    replayed: bool = False
+
+
 _LINKED_TABLES = frozenset(
     {
         "hostname_observations",
@@ -118,15 +129,21 @@ class ImportBatch:
         if not allowed:
             self._rejections[reason] += 1
 
-    def finish[Summary: ImportSummary](self, summary: Summary) -> Summary:
+    def finish[Summary: ImportSummary](
+        self, summary: Summary, trace: ImportTrace | None = None
+    ) -> Summary:
         fingerprint = self._digest.hexdigest()
         prior = self._connection.execute(
-            """SELECT summary FROM import_batches WHERE assessment_id = ? AND scope_revision = ?
+            """SELECT summary, batch_id FROM import_batches
+            WHERE assessment_id = ? AND scope_revision = ?
             AND evidence_kind = ? AND context = ? AND fingerprint = ?""",
             (*self._key, fingerprint),
         ).fetchone()
         if prior is not None:
             self._connection.rollback()
+            if trace is not None:
+                trace.batch_id = UUID(prior[1])
+                trace.replayed = True
             values = json.loads(prior[0])
             if "sources" in values:
                 values["sources"] = tuple(values["sources"])
@@ -134,6 +151,8 @@ class ImportBatch:
                 values["assessment_id"] = UUID(values["assessment_id"])
             summary = type(summary)(**values)
         else:
+            if trace is not None:
+                trace.batch_id = UUID(self._batch_id)
             values = asdict(summary)
             if "assessment_id" in values:
                 values["assessment_id"] = str(values["assessment_id"])

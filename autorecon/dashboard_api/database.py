@@ -114,6 +114,7 @@ _INTELLIGENCE_COLUMNS = {
         "imported_at",
         "evidence_kind",
         "summary",
+        "rejection_reasons",
     },
 }
 _PROVENANCE_TABLES = {

@@ -106,3 +106,7 @@ Phase 15 report projection, export, and verification are tracked in the [Phase 1
 - [ ] Verify version checks with installed Subfinder, ProjectDiscovery HTTPX, and Nmap binaries.
 - [ ] Verify installation and the test suite on Linux.
 - [ ] Review Phase 3 before beginning Phase 4.
+## Monitoring and external evidence
+
+- Phase 16B extends event history with an optional CLI-written journal and a read-only dashboard projection.
+- Phase 17 supports offline normalization of supplied Nmap, Subfinder and HTTPX evidence. Live execution remains outside the implementation.

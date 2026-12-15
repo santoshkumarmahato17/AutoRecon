@@ -7,6 +7,7 @@ import { LoadingSkeleton } from "../components/LoadingSkeleton"
 import { Pagination } from "../components/Pagination"
 import { useReadOnlyQuery } from "../hooks/useReadOnlyQuery"
 import type { AssessmentSummary } from "../services/contracts"
+import { recordReportOutcome } from "../services/monitoring"
 import { addReportHistory, downloadReportFile, loadReportArtifact, loadReportPreview, reportFormats, reportHistory, reportManifestDigest, reportSections, reportTypes, verifyReportFile } from "../services/reports"
 import type { ReportFormat, ReportHistoryEntry, ReportOptions, ReportPreview, ReportSection, ReportType } from "../services/reports"
 import { Chart } from "./IntelligenceCharts"
@@ -87,14 +88,17 @@ function Verification({ entries, assessment }: { entries: ReportHistoryEntry[]; 
     try {
       if (manifest) hash = await reportManifestDigest(manifest, assessment)
     } catch {
+      recordReportOutcome(assessment, "verification_failed")
       setResult({ good: false, message: "The manifest is invalid or its assessment and scope revision differ from the current selection." })
       setChecking(false)
       return
     }
     try {
       const match = await verifyReportFile(file, hash!)
+      if (!match) recordReportOutcome(assessment, "integrity_mismatch")
       setResult({ good: match, message: match ? "Report checksum matches." : "Report checksum differs from the saved artifact digest." })
     } catch {
+      recordReportOutcome(assessment, "verification_failed")
       setResult({ good: false, message: "Could not verify this file in the browser. Use an artifact within the supported size limit." })
     } finally { setChecking(false) }
   }
@@ -141,6 +145,10 @@ export function ReportBuilder({ assessment, assessments, refreshVersion }: {
   useEffect(() => {
     if (generated) setHistory((previous) => addReportHistory(generated, previous))
   }, [generated])
+  const exportFailed = artifact.status === "error"
+  useEffect(() => {
+    if (exportFailed) recordReportOutcome(assessment, "generation_failed")
+  }, [assessment, exportFailed])
 
   function update(options: Partial<ReportOptions>) {
     setDraft((previous) => ({ ...previous, ...options, page: 1 }))

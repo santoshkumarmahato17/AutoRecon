@@ -83,3 +83,6 @@ Set `$reportFolder` to the printed bundle path. Available formats are JSON, CSV,
 | Dashboard unavailable | Check the local API health endpoint, exact frontend origin, and the [dashboard troubleshooting table](../README.md#troubleshoot-startup). |
 
 Exit code `0` means success, `1` means an operational failure, and `2` means invalid input or configuration. Some evidence imports return `2` when any row is rejected, even when other rows were accepted. Code `3` indicates a reserved operation. `autorecon --debug <command>` adds diagnostic categories and code locations.
+## Shared events and tool evidence
+
+Set AUTORECON_EVENT_DB to enable the shared journal. Use autorecon notifications --help for lifecycle commands and autorecon tool-evidence --help for supplied tool-output normalization. [Notification lifecycle](NOTIFICATION_LIFECYCLE.md) · [Offline adapter guide](EXTERNAL_TOOL_INTEGRATION.md)

@@ -1,0 +1,14 @@
+.monitoring-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .75rem;
+}
+.monitoring-list { display: grid; gap: .7rem; list-style: none; padding: 0; margin: 1rem 0; }
+.monitoring-list > li { border: 1px solid var(--border, #354456); border-radius: .65rem; padding: .9rem; }
+.monitoring-row, .monitoring-meta { display: flex; align-items: start; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
+.monitoring-meta { justify-content: flex-start; margin-top: .5rem; color: var(--muted, #a9b7c8); font-size: .85rem; }
+.monitoring-list p { margin: .35rem 0; }
+.monitoring-title { background: transparent; border: 0; color: inherit; padding: 0; text-align: start; font: inherit; font-weight: 650; cursor: pointer; }
+.monitoring-title:hover, .monitoring-title:focus-visible { text-decoration: underline; }
+.monitoring [aria-pressed="true"] { border-color: var(--accent, #48d6c5); }
+.monitoring .drawer-content { overflow-wrap: anywhere; }

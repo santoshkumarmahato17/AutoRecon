@@ -26,6 +26,8 @@ const IntelligencePage = lazy(() => import("./pages/Intelligence").then(({ Intel
 const AdvancedAnalytics = lazy(() => import("./pages/AdvancedAnalytics").then(({ AdvancedAnalytics }) => ({ default: AdvancedAnalytics })))
 const HistoricalComparison = lazy(() => import("./pages/HistoricalComparison").then(({ HistoricalComparison }) => ({ default: HistoricalComparison })))
 const ReportBuilder = lazy(() => import("./pages/ReportBuilder").then(({ ReportBuilder }) => ({ default: ReportBuilder })))
+const NotificationCenter = lazy(() => import("./pages/NotificationCenter").then(({ NotificationCenter }) => ({ default: NotificationCenter })))
+const ToolIntegrations = lazy(() => import("./pages/ToolIntegrations").then(({ ToolIntegrations }) => ({ default: ToolIntegrations })))
 
 const intelligenceViews = {
   "/intelligence": "overview", "/workflow": "workflow", "/analytics": "analytics",
@@ -53,6 +55,8 @@ export function App() {
   const showObservations = location.pathname === "/observations"
   const showAudit = location.pathname === "/audit"
   const showSystem = location.pathname === "/system"
+  const showNotifications = location.pathname === "/notifications"
+  const showTools = location.pathname === "/tool-integrations"
   const selectedView = intelligenceView(location.pathname)
   const selectedAssessmentId = parameters.get("overviewAssessment")?.toLowerCase()
   const initialBatch = parameters.get("intelBatch") ?? undefined
@@ -87,7 +91,7 @@ export function App() {
   }
 
   function refresh() {
-    if (showSystem || (!showOverview && selected)) {
+    if (showSystem || showNotifications || showTools || (!showOverview && selected)) {
       setEvidenceVersion((version) => version + 1)
       if (showObservations) retryOverview()
     } else refreshAssessments()
@@ -99,6 +103,9 @@ export function App() {
 
   function renderPage() {
     if (showSystem) return <HealthPage refreshVersion={evidenceVersion} />
+    if (showTools) return <ToolIntegrations refreshVersion={evidenceVersion} search={location.search} />
+    if (showNotifications) return <NotificationCenter key={selectedAssessmentId ?? "all"}
+      assessmentId={selectedAssessmentId} assessments={list.status === "ready" ? list.data : []} refreshVersion={evidenceVersion} />
     if (list.status === "loading") return <LoadingSkeleton label="Loading local assessments…" />
     if (list.status === "error") return <ErrorState title="Could not load assessments" description={list.message} onRetry={refreshAssessments} actionLabel="Retry" />
     if (options.length === 0) return <EmptyState title="No assessments available" description="The local database has no assessment records to display." />

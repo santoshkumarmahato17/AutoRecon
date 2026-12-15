@@ -8,6 +8,7 @@ import typer
 
 from autorecon.commands import records
 from autorecon.commands._common import command_errors
+from autorecon.commands._events import operation
 from autorecon.core.exceptions import ConfigurationError
 from autorecon.reporting.export import Classification, ExportFormat, verify_report, write_report
 from autorecon.reporting.snapshot import collect_report
@@ -59,7 +60,15 @@ def generate(
     authorized: Authorization = False,
 ) -> None:
     """Write a unique report bundle for one owned assessment."""
-    with command_errors(ctx):
+    with (
+        command_errors(ctx),
+        operation(
+            "generate_report",
+            scope_db,
+            assessment_id,
+            enabled=authorized,
+        ),
+    ):
         snapshot = collect_report(scope_db, assessment_id, operator_id, acknowledged=authorized)
         folder = write_report(snapshot, output_dir, format_, classification=classification)
         typer.echo(f"Report bundle created: {folder.name}")
@@ -91,6 +100,6 @@ def verify(
     report_dir: Annotated[Path, typer.Option(help="Local report bundle directory.")],
 ) -> None:
     """Verify a previously generated report against its local manifest."""
-    with command_errors(ctx):
+    with command_errors(ctx), operation("verify_report", protected=(report_dir,)):
         digest = verify_report(report_dir)
         typer.echo(f"Report integrity verified. Snapshot SHA-256 {digest}")

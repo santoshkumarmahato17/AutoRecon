@@ -84,3 +84,9 @@ History queries use bounded pages and scope results to the recorded operator. Th
 An illustrative assessment `scan_example_01` can reference scope revision `scope_01`, target `example.com`, and an endpoint `https://example.com:443`. A path observation for `/help` belongs to that endpoint. These are schema examples.
 
 See [API design](API_DESIGN.md) for planned evidence contracts and [security](SECURITY.md) for audit requirements.
+## Monitoring projection
+
+Phase 16 introduces no schema version, migration, write endpoint or new table. It reads scoped audit rows, pinned approval deadlines and optional import batch summaries and rejection counts. A missing optional batch table leaves legacy audit and approval coverage intact. The [monitoring architecture](EVENT_MONITORING_ARCHITECTURE.md) describes the read model.
+## Shared event journal
+
+Phase 16B uses a separate opt-in SQLite file with application ID 0x41524345 and schema version 1. Initialization creates operational_events, notification_audit, and their indexes in one transaction. The assessment schema is unchanged. Dashboard journal connections use read-only SQLite mode, query-only protection and fixed bound queries. The CLI rejects an event journal that aliases the evidence database. [Shared operation history](SHARED_EVENT_HISTORY.md)

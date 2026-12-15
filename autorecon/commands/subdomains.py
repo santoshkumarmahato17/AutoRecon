@@ -15,6 +15,7 @@ from autorecon.commands._common import (
     prepare_evidence_import,
     unavailable,
 )
+from autorecon.commands._events import operation
 from autorecon.core.exceptions import TargetValidationError
 from autorecon.core.scope import canonical_domain
 from autorecon.models.hostnames import MAX_HOSTNAME_ROWS
@@ -51,7 +52,16 @@ def subdomains(
     ] = None,
 ) -> None:
     """Import supplied hostname observations under an approved assessment."""
-    with command_errors(ctx):
+    with (
+        command_errors(ctx),
+        operation(
+            "import_hostname",
+            scope_db,
+            assessment_id,
+            enabled=authorized and not dry_run,
+            protected=(input_file,) if input_file is not None else (),
+        ) as attempt,
+    ):
         try:
             parent = canonical_domain(target.strip())
         except ValueError:
@@ -87,7 +97,9 @@ def subdomains(
 
         assert input_file is not None
         with open_import_records(input_file, settings, MAX_HOSTNAME_ROWS) as records:
-            summary = ScopeReview(database, initialize=False).import_hostnames(
+            summary = ScopeReview(
+                database, initialize=False, import_trace=attempt.trace
+            ).import_hostnames(
                 assessment_id,
                 parent,
                 records,
@@ -96,6 +108,7 @@ def subdomains(
                 workers=settings.evidence_workers,
                 queue_size=settings.evidence_queue_size,
             )
+        attempt.succeeded()
         table = Table(
             "Discovered", "Accepted", "Rejected", "Duplicates", title="Local hostname import"
         )

@@ -197,7 +197,6 @@ try {
   const comparisonResponse = page.waitForResponse((response) =>
     new URL(response.url()).pathname === `/api/intelligence/${first}/comparison`)
   await page.getByRole("combobox", { name: "Comparison assessment", exact: true }).selectOption(second)
-  await page.getByRole("button", { name: "Apply comparison filters" }).click()
   const comparisonPayload = await comparisonResponse
   expect(comparisonPayload.status()).toBe(200)
   expect(new URL(comparisonPayload.url()).searchParams.get("comparison")).toBe(second)
@@ -247,6 +246,20 @@ try {
     await writeFile(join(reportCaptures, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n")
   }
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391)
+  const monitoringResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/events")
+  await page.goto(`${frontend}/notifications?overviewAssessment=${first}`)
+  await expect(page.getByRole("heading", { name: "Notification Center" })).toBeVisible()
+  const monitoringPayload = await monitoringResponse
+  expect(monitoringPayload.status()).toBe(200)
+  const monitoringBody = await monitoringPayload.text()
+  const monitoring = JSON.parse(monitoringBody)
+  expect(monitoring.items.length).toBeGreaterThan(0)
+  expect(monitoring.items.every((item) => item.assessment_id === first)).toBe(true)
+  expect(monitoringBody).not.toContain("sample-secret-that-must-not-be-returned")
+  await expect(page.getByRole("heading", { name: "Report generation completed" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Report integrity mismatch" })).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391)
   expect(unexpected).toEqual([])
   expect(cspErrors).toEqual([])
