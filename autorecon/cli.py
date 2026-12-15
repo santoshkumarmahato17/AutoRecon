@@ -13,10 +13,12 @@ from autorecon.commands import (
     config,
     database,
     directories,
+    notifications,
     ports,
     preflight,
     records,
     reports,
+    tool_evidence,
 )
 from autorecon.commands._common import (
     CLIOptions,
@@ -26,6 +28,7 @@ from autorecon.commands._common import (
     command_settings,
     validate_output_directory,
 )
+from autorecon.commands._events import operation
 from autorecon.commands.hosts import hosts
 from autorecon.commands.subdomains import subdomains
 from autorecon.commands.tools import tools
@@ -48,6 +51,8 @@ assessment_history.register(database.app)
 app.add_typer(database.app, name="db")
 app.command("history")(records.history)
 app.add_typer(reports.app, name="report")
+app.add_typer(notifications.app, name="notifications")
+app.add_typer(tool_evidence.app, name="tool-evidence")
 
 
 @app.command()
@@ -84,7 +89,7 @@ def startup(
     ctx.obj = CLIOptions(config=config_file, timeout=timeout, log_level=log_level, debug=debug)
     if ctx.invoked_subcommand is not None:
         return
-    with command_errors(ctx):
+    with command_errors(ctx), operation("startup"):
         settings = command_settings(ctx)
         validate_output_directory(settings.results_dir)
         logs_dir = validate_directory(settings.logs_dir)

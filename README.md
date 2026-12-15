@@ -230,6 +230,10 @@ For Vite hot-reload development, start the backend with `--frontend-origin http:
 
 Open [Assessment Intelligence](http://127.0.0.1:4173/intelligence) to explore workflow, assets, analytics, evidence, timeline, comparison, and health. The assessment selector carries the scope context across views. See the [Intelligence Center guide](docs/INTELLIGENCE_CENTER.md) for controls and the scope of each view.
 
+Open [Notification Center](http://127.0.0.1:4173/notifications) to review retained assessment and import activity, approval deadlines and report outcomes observed in the current tab. The monitoring view refreshes periodically while visible. See the [Notification Center guide](docs/NOTIFICATION_CENTER.md) and [configuration reference](docs/NOTIFICATION_CONFIGURATION.md).
+
+Configure the [shared event journal](docs/SHARED_EVENT_HISTORY.md) to include trusted CLI operation history. The [offline tool evidence workflow](docs/EXTERNAL_TOOL_INTEGRATION.md) supports supplied Nmap, Subfinder and ProjectDiscovery HTTPX output.
+
 Open **Advanced analytics** from Analytics to review recorded trends, freshness, data quality, and analyst insights. Use **Historical comparison** from Compare Assessments to review changes between pinned datasets. [Analytics guide](docs/ANALYTICS_AND_INSIGHTS.md) · [Historical comparison](docs/HISTORICAL_COMPARISON.md)
 
 Open **Reports** to preview and export executive, technical, inventory, historical comparison, and data-quality reports. Download the report and its SHA-256 manifest for verification. [Report generation](docs/REPORT_GENERATION.md)

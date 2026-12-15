@@ -190,6 +190,12 @@ class AssessmentHistory:
             raise AuthorizationError("The assessment is unavailable to the recorded operator.")
         return revision
 
+    def require_owner(self, assessment_id: UUID, operator_id: UUID, *, acknowledged: bool) -> None:
+        """Check the recorded owner of a pinned assessment without changing any state."""
+        _validate_operator(operator_id, acknowledged)
+        with self._read_history() as connection:
+            self._owned_revision(connection, assessment_id, operator_id)
+
     def list_assessments(
         self,
         operator_id: UUID,

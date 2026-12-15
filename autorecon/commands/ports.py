@@ -10,6 +10,7 @@ from rich.table import Table
 
 from autorecon.commands import preflight
 from autorecon.commands._common import command_errors, command_settings, open_import_records
+from autorecon.commands._events import operation
 from autorecon.core.exceptions import ConfigurationError
 from autorecon.models.port_observations import MAX_PORT_RECORDS, PORT_STATES, PortImportSummary
 from autorecon.storage.scope_review import ScopeReview
@@ -39,13 +40,24 @@ def import_observations(
     ] = False,
 ) -> None:
     """Review supplied TCP port observations without contacting targets."""
-    with command_errors(ctx):
+    with (
+        command_errors(ctx),
+        operation(
+            "import_port",
+            scope_db,
+            assessment_id,
+            enabled=authorized and not dry_run,
+            protected=(input_file,),
+        ) as attempt,
+    ):
         if not authorized:
             raise ConfigurationError("Port evidence import requires --authorized.")
         settings = command_settings(ctx)
         database = require_local_file(scope_db)
         with open_import_records(input_file, settings, MAX_PORT_RECORDS) as records:
-            review = ScopeReview(database, read_only=dry_run, initialize=False)
+            review = ScopeReview(
+                database, read_only=dry_run, initialize=False, import_trace=attempt.trace
+            )
             summary = review.import_port_observations(
                 assessment_id,
                 records,
@@ -54,9 +66,10 @@ def import_observations(
                 workers=settings.evidence_workers,
                 queue_size=settings.evidence_queue_size,
             )
+        attempt.succeeded()
         _display_summary(summary, dry_run=dry_run)
-        if summary.rejected:
-            raise typer.Exit(2)
+    if summary.rejected:
+        raise typer.Exit(2)
 
 
 def _display_summary(summary: PortImportSummary, *, dry_run: bool) -> None:

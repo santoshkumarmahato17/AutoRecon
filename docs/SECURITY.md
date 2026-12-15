@@ -69,3 +69,11 @@ Phase 9 history and lifecycle commands check the assessment's recorded operator 
 Local database management keeps migration and recovery explicit. Restore validates the recovery snapshot and requires confirmation before replacing an existing destination. Cleanup previews eligible old, transient audit records and protects evidence, active assessments, lifecycle history, and provenance-linked records. Dashboard requests retain read-only access. See the [Phase 9 audit](PHASE_9_AUDIT.md).
 
 See [testing](TESTING.md) for offline policy acceptance fixtures and the [database design](DATABASE.md) for stored fields.
+## Monitoring security
+
+Phase 16 uses the same IPv4 loopback middleware, read-only SQLite authorizer, pinned assessment bindings and text rendering as other dashboard projections. It excludes raw audit payloads, exception messages, request headers, evidence bodies and filesystem paths. Report outcome history remains in the originating browser tab. See [event monitoring](EVENT_MONITORING.md).
+## Shared journal and tool evidence
+
+Only the local CLI writes operational and lifecycle records. The journal stores fixed outcomes and error summaries and uses an internal digest of the configured assessment location. A journal write failure preserves the operation's real outcome. The offline tool evidence workflow reads bounded local files and performs no reconnaissance. [Shared history](SHARED_EVENT_HISTORY.md) · [Tool security model](TOOL_SECURITY_MODEL.md)
+
+The Phase 17B preflight only opens an existing rollback-journal assessment database in read-only mode. It verifies explicitly supplied targets against the active pinned approval and never probes the target or starts a tool. A preflight result grants no separate authorization. [Preflight verification boundaries](TOOL_EXECUTION_LIFECYCLE.md)

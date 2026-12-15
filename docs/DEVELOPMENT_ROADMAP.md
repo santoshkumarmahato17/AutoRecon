@@ -22,3 +22,11 @@ The original roadmap consists of 12 phases numbered 0 through 11. Phase names pr
 | 15 | Evidence intelligence and advanced reporting | Dashboard report builder, bounded snapshots, artifact export and verification. See the [Phase 15 audit](PHASE_15_AUDIT.md). |
 
 The [security requirements](SECURITY.md) and [testing plan](TESTING.md) record the Phase 3 design and its offline acceptance checks.
+## Phase 16 — Notification Center and event monitoring
+
+Project retained assessment events and import quality into a local read-only notification feed and timeline. Surface current database readiness and browser-observed reporting outcomes. The [Phase 16 tasks](PHASE_16_TASKS.md) and [monitoring limitations](EVENT_MONITORING.md) describe the supported scope.
+## Phase 16B and Phase 17
+
+Phase 16B adds shared CLI outcomes and trusted notification lifecycle transitions. The Phase 17 offline milestone adds capture normalization and adapter readiness. [Phase 16B plan](PHASE_16B_PLAN.md) · [Phase 17 plan](PHASE_17_IMPLEMENTATION_PLAN.md)
+
+Phase 17B adds offline evidence target preflight. Live execution remains incomplete. [Phase 17B plan](PHASE_17B_IMPLEMENTATION_PLAN.md)

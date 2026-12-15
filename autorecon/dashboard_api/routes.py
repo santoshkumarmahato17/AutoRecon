@@ -36,6 +36,13 @@ from autorecon.dashboard_api.intelligence import (
     intelligence_summary,
     system_health,
 )
+from autorecon.dashboard_api.monitoring import (
+    RULES,
+    MonitoringPage,
+    MonitoringQuery,
+    Rule,
+    read_monitoring,
+)
 from autorecon.dashboard_api.repository import DashboardRepository
 from autorecon.dashboard_api.schemas import (
     AssessmentQuery,
@@ -55,6 +62,7 @@ from autorecon.dashboard_api.schemas import (
     ScopedPage,
     hostname_value,
 )
+from autorecon.integrations.supplied_tools import adapter_status
 from autorecon.reporting.export import (
     ExportFormat,
     build_intelligence_artifact,
@@ -168,6 +176,29 @@ def assessment_report(
 @router.get("/system/health")
 def local_system_health(database: Database) -> SystemHealth:
     return _read_intelligence(database, system_health)
+
+
+@router.get("/events")
+def monitoring_events(
+    request: Request, query: Annotated[MonitoringQuery, Query()], database: Database
+) -> MonitoringPage:
+    return read_monitoring(
+        database,
+        query,
+        request.app.state.monitoring,
+        journal_path=request.app.state.event_db,
+        evidence_path=request.app.state.evidence_path,
+    )
+
+
+@router.get("/events/rules")
+def monitoring_rules() -> dict[str, Rule]:
+    return RULES
+
+
+@router.get("/tool-integrations")
+def tool_integrations() -> list[dict]:
+    return adapter_status()
 
 
 @router.get("/intelligence/{assessment_id}/assets")

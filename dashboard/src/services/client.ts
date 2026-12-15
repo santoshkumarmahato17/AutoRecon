@@ -100,6 +100,12 @@ export function createDashboardClient(base = import.meta.env.VITE_API_BASE_URL, 
   }
 
   return {
+    toolIntegrations<T>(decode: (data: unknown) => T, signal: AbortSignal) {
+      return get("/api/tool-integrations", decode, signal)
+    },
+    monitoring<T>(parameters: URLSearchParams, decode: (data: unknown) => T, signal: AbortSignal) {
+      return get(`/api/events?${parameters}`, decode, signal)
+    },
     intelligenceRead<T>(path: string, decode: (data: unknown) => T, signal: AbortSignal) {
       const location = path.split("?", 1)[0]
       if (location !== "/api/system/health") {

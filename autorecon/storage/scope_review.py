@@ -61,7 +61,7 @@ from autorecon.storage.directory_observations import (
     directory_target,
     save_directory_observation,
 )
-from autorecon.storage.import_history import ImportBatch, start_import_batch
+from autorecon.storage.import_history import ImportBatch, ImportTrace, start_import_batch
 from autorecon.utils.evidence_concurrency import (
     DEFAULT_EVIDENCE_QUEUE,
     DEFAULT_EVIDENCE_WORKERS,
@@ -243,6 +243,7 @@ class ScopeReview:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         read_only: bool = False,
         initialize: bool = True,
+        import_trace: ImportTrace | None = None,
     ) -> None:
         if type(retention_days) is not int or retention_days <= 0:
             raise ValueError("Audit retention must be a positive integer number of days.")
@@ -250,6 +251,7 @@ class ScopeReview:
         self._retention = timedelta(days=retention_days)
         self._clock = clock
         self._read_only = read_only
+        self._import_trace = import_trace
         self._schema_initialized = initialize and not read_only
         if self._schema_initialized:
             with self._connection() as connection:
@@ -348,6 +350,19 @@ class ScopeReview:
 
     def review_target(self, assessment_id: UUID, target: str) -> Decision:
         return self._review(assessment_id, "target", lambda policy: policy.target(target))
+
+    def active_evidence_scope(
+        self, assessment_id: UUID, *, require_rollback_journal: bool = False
+    ) -> ScopeRevision:
+        """Read the pinned scope after confirming that evidence intake is currently allowed."""
+        if require_rollback_journal:
+            self._require_rollback_journal()
+        with self._connection(read_only=True) as connection:
+            connection.execute("BEGIN")
+            revision = self._assessment_revision(connection, assessment_id)
+            require_active_assessment(connection, assessment_id)
+            _require_active_approval(revision, _utc(self._clock()))
+            return revision
 
     def validate_target(self, assessment_id: UUID, target: str) -> int:
         """Validate target scope offline and return the pinned revision number."""
@@ -485,7 +500,7 @@ class ScopeReview:
             summary = HostnameImportSummary(
                 accepted + rejected + duplicates, accepted, rejected, duplicates
             )
-            return history.finish(summary) if history else summary
+            return history.finish(summary, self._import_trace) if history else summary
 
     def hostname_observations(self, assessment_id: UUID) -> tuple[HostnameObservation, ...]:
         """Read previously accepted evidence with its original scope revision."""
@@ -510,6 +525,19 @@ class ScopeReview:
                     datetime.fromisoformat(row["observed_at"]),
                 )
                 for row in rows
+            )
+
+    def has_accepted_hostnames(self, assessment_id: UUID, hostnames: Sequence[str]) -> bool:
+        """Check specific hostname findings in a read-only assessment snapshot."""
+        self._require_rollback_journal()
+        with self._connection(read_only=True) as connection:
+            connection.execute("BEGIN")
+            return all(
+                connection.execute(
+                    "SELECT 1 FROM hostname_findings WHERE assessment_id = ? AND hostname = ?",
+                    (str(assessment_id), hostname),
+                ).fetchone()
+                for hostname in hostnames
             )
 
     def import_http_observations(
@@ -602,7 +630,7 @@ class ScopeReview:
                 counts["rejected"],
                 counts["failed"],
             )
-            return history.finish(summary) if history else summary
+            return history.finish(summary, self._import_trace) if history else summary
 
     def import_port_observations(
         self,
@@ -698,7 +726,7 @@ class ScopeReview:
                 rejection_reasons=dict(rejection_reasons),
                 sources=tuple(sorted(sources)),
             )
-            return history.finish(summary) if history else summary
+            return history.finish(summary, self._import_trace) if history else summary
 
     def import_directory_observations(
         self,
@@ -808,7 +836,7 @@ class ScopeReview:
                 rejection_reasons=dict(rejections),
                 sources=tuple(sorted(sources)),
             )
-            return history.finish(summary) if history else summary
+            return history.finish(summary, self._import_trace) if history else summary
 
     @contextmanager
     def _observation_import(
@@ -1109,7 +1137,21 @@ class ScopeReview:
                 if write:
                     connection.execute("BEGIN IMMEDIATE")
                 read_schema_version(connection)
-                yield connection
+                if not write or self._import_trace is None:
+                    yield connection
+                    return
+                try:
+                    yield connection
+                    connection.commit()
+                except BaseException:
+                    if connection.in_transaction:
+                        try:
+                            connection.rollback()
+                        except sqlite3.Error:
+                            pass
+                        else:
+                            self._import_trace.rolled_back = True
+                    raise
         except sqlite3.Error as exc:
             raise StorageError("The scope review database could not be updated or read.") from exc
 

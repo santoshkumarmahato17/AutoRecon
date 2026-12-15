@@ -14,6 +14,7 @@ from autorecon.commands._common import (
     command_settings,
     validate_output_directory,
 )
+from autorecon.commands._events import operation
 from autorecon.config import Settings
 from autorecon.core.exceptions import ConfigurationError, StorageError
 from autorecon.utils.file_manager import validate_directory
@@ -33,6 +34,10 @@ _PUBLIC_FIELDS = frozenset(
         "evidence_queue_size",
         "evidence_record_bytes",
         "evidence_batch_records",
+        "notification_rejection_percent",
+        "notification_duplicate_count",
+        "notification_approval_days",
+        "notification_refresh_seconds",
     }
 )
 
@@ -67,7 +72,7 @@ def validate(
     output: OutputOption = None,
 ) -> None:
     """Validate settings and output paths without writing any files."""
-    with command_errors(ctx):
+    with command_errors(ctx), operation("configuration"):
         settings = command_settings(
             ctx, config=config, timeout=timeout, workers=workers, output=output
         )

@@ -81,3 +81,10 @@ Bucket accepted hostnames by `first_seen_at`, HTTP rows by `observed_at`, and re
 ## Implementation constraints
 
 The repository binds values as SQL parameters and maps sort keys to fixed fragments. Responses omit database paths, operator IDs, raw JSON blobs, and sensitive request data. Overview, Hostnames, HTTP Observations, and Audit use the assessment list and their respective GET contracts with credential-free loopback requests. They reject responses with a different scope context and discard stale responses on assessment changes. [Read-only and privacy controls](DASHBOARD_SECURITY.md)
+## Monitoring
+
+`GET /api/events` returns a bounded page, matching-window counts, database and journal readiness, polling interval and last check time. It accepts `assessment`, `view` (`notifications` or `timeline`), `severity`, `category`, `source` (`audit`, `batch`, `approval` or `cli`), `status`, `start`, `end`, `q`, `order`, `page` and `page_size`. A supplied assessment resolves against its pinned scope and omits installation-wide events. A missing evidence database may still return journal events outside assessment scope. The journal is optional and report results observed in the browser remain tab-local.
+
+`GET /api/events/rules` lists fixed rule titles, categories, severities, descriptions and suggested actions. Report events observed in the browser tab are excluded from both endpoints.
+
+`GET /api/tool-integrations` lists supported offline input profiles and reports whether a local PATH candidate was found. It does not launch a process, identify a version or expose an executable path.

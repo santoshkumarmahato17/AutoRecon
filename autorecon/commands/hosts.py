@@ -15,6 +15,7 @@ from autorecon.commands._common import (
     open_import_records,
     prepare_evidence_import,
 )
+from autorecon.commands._events import operation
 from autorecon.models.http_observations import MAX_HTTP_RECORDS
 from autorecon.storage.scope_review import ScopeReview
 
@@ -48,7 +49,16 @@ def hosts(
     ):
         preflight.hosts(ctx, target)
         return
-    with command_errors(ctx):
+    with (
+        command_errors(ctx),
+        operation(
+            "import_http",
+            scope_db,
+            assessment_id,
+            enabled=authorized and not dry_run,
+            protected=(input_file,) if input_file is not None else (),
+        ) as attempt,
+    ):
         settings = command_settings(ctx)
         database, assessment_id = prepare_evidence_import(
             target.strip(),
@@ -66,7 +76,9 @@ def hosts(
             return
         assert input_file is not None
         with open_import_records(input_file, settings, MAX_HTTP_RECORDS) as records:
-            summary = ScopeReview(database, initialize=False).import_http_observations(
+            summary = ScopeReview(
+                database, initialize=False, import_trace=attempt.trace
+            ).import_http_observations(
                 assessment_id,
                 target.strip(),
                 records,
@@ -74,6 +86,7 @@ def hosts(
                 workers=settings.evidence_workers,
                 queue_size=settings.evidence_queue_size,
             )
+        attempt.succeeded()
         table = Table(
             "Received",
             "Reachable",

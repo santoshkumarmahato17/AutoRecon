@@ -7,6 +7,7 @@ import typer
 from rich.console import Console
 
 from autorecon.commands._common import command_errors
+from autorecon.commands._events import operation
 from autorecon.storage.database import (
     backup_database,
     database_status,
@@ -32,7 +33,7 @@ def status(ctx: typer.Context, scope_db: DatabasePath) -> None:
 @app.command()
 def verify(ctx: typer.Context, scope_db: DatabasePath) -> None:
     """Check SQLite integrity, foreign keys, and assessment associations read-only."""
-    with command_errors(ctx):
+    with command_errors(ctx), operation("verify_database", scope_db):
         result = verify_database(scope_db)
         Console().print(f"Database verification passed for schema version {result.version}.")
 
@@ -40,7 +41,7 @@ def verify(ctx: typer.Context, scope_db: DatabasePath) -> None:
 @app.command()
 def migrate(ctx: typer.Context, scope_db: DatabasePath) -> None:
     """Apply the supported additive schema migrations in a transaction."""
-    with command_errors(ctx):
+    with command_errors(ctx), operation("migrate", scope_db):
         result = migrate_database(scope_db)
         Console().print(f"Database is at schema version {result.version}.")
 
@@ -52,7 +53,7 @@ def backup(
     destination: Annotated[Path, typer.Option(help="New local path for the verified backup.")],
 ) -> None:
     """Write a verified SQLite snapshot to a new local file."""
-    with command_errors(ctx):
+    with command_errors(ctx), operation("backup", scope_db, protected=(destination,)):
         result = backup_database(scope_db, destination)
         Console().print(f"Created a verified backup at schema version {result.version}.")
 
@@ -67,7 +68,7 @@ def restore(
     ] = False,
 ) -> None:
     """Restore a verified backup and retain a recovery snapshot before replacement."""
-    with command_errors(ctx):
+    with command_errors(ctx), operation("restore", scope_db, protected=(backup,)):
         previous = restore_database(backup, scope_db, confirm=confirm)
         console = Console()
         console.print("Database restored and verified.")

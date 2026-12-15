@@ -34,7 +34,29 @@ NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_lengt
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 
-class Settings(BaseModel):
+class MonitoringSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    notification_rejection_percent: int = Field(default=25, ge=1, le=100)
+    notification_duplicate_count: int = Field(default=1, ge=1, le=100_000)
+    notification_approval_days: int = Field(default=7, ge=1, le=90)
+    notification_refresh_seconds: int = Field(default=60, ge=15, le=300)
+
+    @field_validator(
+        "notification_rejection_percent",
+        "notification_duplicate_count",
+        "notification_approval_days",
+        "notification_refresh_seconds",
+        mode="before",
+    )
+    @classmethod
+    def reject_boolean_monitoring_limits(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("expected a number")
+        return value
+
+
+class Settings(MonitoringSettings):
     """Validated application defaults and overrides."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)

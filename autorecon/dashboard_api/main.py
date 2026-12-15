@@ -12,10 +12,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from autorecon.config import MonitoringSettings, load_settings
+from autorecon.core.exceptions import ConfigurationError
 from autorecon.dashboard_api.config import DEFAULT_PORT, HOST, DashboardConfig
 from autorecon.dashboard_api.database import ReadOnlyDatabase
 from autorecon.dashboard_api.errors import DashboardError
 from autorecon.dashboard_api.routes import router
+from autorecon.storage.events import event_path
 
 _SAFE_HEADERS = {
     "Cache-Control": "no-store",
@@ -48,6 +51,9 @@ def create_app(config: DashboardConfig | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.database = database
+    application.state.monitoring = settings.monitoring
+    application.state.event_db = settings.event_db
+    application.state.evidence_path = settings.database
     if settings.frontend_origin is not None:
         application.add_middleware(
             CORSMiddleware,
@@ -114,10 +120,24 @@ def main() -> None:
     parser.add_argument("--database", type=Path, help="Existing local SQLite assessment file.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Local API port.")
     parser.add_argument("--frontend-origin", help="Optional exact loopback browser origin.")
+    parser.add_argument("--config", type=Path, help="Local AutoRecon YAML settings.")
+    parser.add_argument(
+        "--event-db", type=Path, help="Optional shared event journal in read-only mode."
+    )
     args = parser.parse_args()
     try:
-        config = DashboardConfig(args.database, args.port, args.frontend_origin)
-    except ValueError as exc:
+        settings = load_settings(args.config)
+        monitoring = MonitoringSettings.model_validate(
+            settings.model_dump(include=set(MonitoringSettings.model_fields))
+        )
+        config = DashboardConfig(
+            args.database,
+            args.port,
+            args.frontend_origin,
+            monitoring,
+            args.event_db or event_path(),
+        )
+    except (ConfigurationError, ValueError) as exc:
         parser.error(str(exc))
     uvicorn.run(
         create_app(config),

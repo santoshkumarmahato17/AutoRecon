@@ -5,6 +5,7 @@ from rich.console import Console
 from rich.table import Table
 
 from autorecon.commands._common import ConfigOption, TimeoutOption, command_errors, command_settings
+from autorecon.commands._events import Operation
 from autorecon.integrations.tool_checker import check_tools
 
 _INSTALLATION = {"Missing": "Absent", "Unrecognized": "Unverified"}
@@ -17,6 +18,8 @@ def tools(ctx: typer.Context, config: ConfigOption = None, timeout: TimeoutOptio
         console = Console()
         with console.status("Checking local tool versions..."):
             results = check_tools(settings.default_timeout)
+        if any(result.status != "Available" for result in results):
+            Operation("dependency", None, None, True).record("warning", "compatibility")
         table = Table("Tool", "Availability", "Version", "Installation", title="Local tools")
         for result in results:
             installed = _INSTALLATION.get(result.status, "Present")

@@ -51,3 +51,6 @@ HTTP records use `hostname`, `scheme`, `outcome`, and timezone-aware `observed_a
 | Assessment snapshot | Assessment ID, recorded scope, status, coverage, observations, and errors taken from one consistent view. |
 
 These are requirements for future interfaces. Their names, fields, exception mapping, and serialization are subject to design review. See [security](SECURITY.md) and the [database design](DATABASE.md).
+## Notification Center
+
+The [dashboard API appendix](DASHBOARD_API.md#monitoring) documents the GET-only monitoring projection and rule catalogue.

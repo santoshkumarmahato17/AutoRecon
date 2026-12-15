@@ -68,3 +68,9 @@ These fixtures exercise evidence decisions. They cannot establish connection-tim
 | Release | Verify clean installation and the supported platforms. Use offline fixtures and controlled, explicitly approved environments for any future integration verification. |
 
 See the [PRD](PRD.md) for product acceptance and [security](SECURITY.md) for scope requirements.
+## Notification monitoring regression checks
+
+`tests/test_dashboard_monitoring.py` covers replay and rule identity, bounded filtering and pagination, read-only origin enforcement, deadlines, lifecycle, readiness and configuration precedence. Dashboard unit tests cover filtering, pagination, details, empty/error states, and the visibility-aware timer with a slow request. The Playwright monitoring test covers the mobile drawer and timeline ordering.
+## Shared events and offline tool adapters
+
+The shared event tests cover maintenance outcomes, a confirmed import rollback, replay deduplication, journal failure isolation, safe diagnostics and lifecycle transitions. The adapter tests use disposable scoped XML and JSON fixtures to check supported formats, provenance, dry run, and GET-only tool status.
