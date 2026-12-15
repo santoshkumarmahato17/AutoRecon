@@ -6,6 +6,12 @@ export interface DateRange {
 }
 
 export const emptyDateRange: DateRange = { from: "", to: "" }
+export const millisecondsPerDay = 86_400_000
+const maxCalendarDates = 366
+
+export function invalidDateRange(start: string, end: string) {
+  return Boolean(start && end && (start > end || Date.parse(end) - Date.parse(start) >= maxCalendarDates * millisecondsPerDay))
+}
 
 function utcDay(value: string, nextDay = false) {
   if (!value) return undefined

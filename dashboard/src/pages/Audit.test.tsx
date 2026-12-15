@@ -58,6 +58,30 @@ describe("live audit", () => {
     expect(Object.fromEntries(address.searchParams)).toMatchObject({ revision: "2", decision: "denied", kind: "hostname_import" })
   })
 
+  it("shows port and directory import decisions and submits their filter codes", async () => {
+    const rows = [
+      auditEvent({ kind: "port_import", reason: "port_observation_accepted", allowed: true }),
+      auditEvent({ event_id: 2, kind: "directory_import", reason: "directory_observation_accepted", allowed: true }),
+    ]
+    const fetch = vi.fn(async (address: string) => {
+      const url = new URL(address)
+      if (url.pathname === "/api/assessments") return Response.json(assessmentPage())
+      return Response.json(auditPage(firstAssessment, rows.filter((row) =>
+        !url.searchParams.has("kind") || url.searchParams.get("kind") === row.kind)))
+    })
+    vi.stubGlobal("fetch", fetch)
+    const user = mount()
+    const table = within(await auditTable())
+    expect(table.getByRole("cell", { name: "Port import" })).toBeVisible()
+    expect(table.getByRole("cell", { name: "Directory import" })).toBeVisible()
+    await user.selectOptions(screen.getByRole("combobox", { name: "Event type" }), "directory_import")
+    await user.selectOptions(screen.getByRole("combobox", { name: "Reason code" }), "directory_observation_accepted")
+    expect(Object.fromEntries(new URL(fetch.mock.calls.at(-1)![0]).searchParams)).toMatchObject({
+      kind: "directory_import", reason: "directory_observation_accepted",
+    })
+    expect(within(await auditTable()).getByRole("cell", { name: "directory_observation_accepted" })).toBeVisible()
+  })
+
   it("sends UTC dates, an exact reason, event kind and decision, and renders filtered empty results", async () => {
     const queries: URLSearchParams[] = []
     vi.stubGlobal("fetch", vi.fn(async (address: string) => {

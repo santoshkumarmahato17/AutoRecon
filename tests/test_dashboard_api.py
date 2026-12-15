@@ -828,6 +828,42 @@ def test_audit_filters_and_unrecognized_reason_redaction(evidence: Evidence) -> 
         assert SECRET not in redacted.text
 
 
+def test_audit_lists_and_filters_port_and_directory_imports(evidence: Evidence) -> None:
+    store = ScopeReview(evidence.path, clock=lambda: evidence.now)
+    migrate_database(evidence.path)
+    context = {
+        "schema_version": 1,
+        "assessment_id": str(evidence.first),
+        "scope_revision": 1,
+        "observed_at": evidence.now.isoformat(),
+        "source": "fixture",
+    }
+    port = json.dumps(context | {"target": SHARED, "port": 443, "protocol": "tcp", "state": "open"})
+    directory = json.dumps(context | {"target_url": f"https://{SHARED}", "path": "/docs"})
+    assert store.import_port_observations(evidence.first, [port, port]).accepted == 1
+    assert store.import_directory_observations(evidence.first, [directory, directory]).accepted == 1
+    with make_client(evidence.path) as client:
+        endpoint = url(evidence.first, "audit")
+        for kind, reason, duplicate in (
+            ("port_import", "port_observation_accepted", "duplicate_port_observation"),
+            (
+                "directory_import",
+                "directory_observation_accepted",
+                "duplicate_directory_observation",
+            ),
+        ):
+            response = client.get(endpoint, params={"kind": kind})
+            assert response.status_code == 200
+            assert {(event["kind"], event["reason"]) for event in response.json()["items"]} == {
+                (kind, reason),
+                (kind, duplicate),
+            }
+            filtered = client.get(endpoint, params={"kind": kind, "reason": reason})
+            assert filtered.status_code == 200
+            assert filtered.json()["total"] == 1
+            assert filtered.json()["items"][0]["allowed"] is True
+
+
 @pytest.mark.parametrize(
     ("view", "params"),
     [

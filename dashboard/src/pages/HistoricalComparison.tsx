@@ -11,7 +11,8 @@ import type { ComparisonCategory, DateFilters, HistoricalComparisonReport } from
 import { evidenceLocation } from "../services/assets"
 import type { AssessmentSummary } from "../services/contracts"
 import type { IntelligenceEvidence } from "../services/intelligenceEvidence"
-import { DateInputs, dateRange, invalidDateRange } from "./AdvancedAnalytics"
+import { invalidDateRange } from "../components/DateRangeFilter"
+import { DateInputs, dateRange } from "./AdvancedAnalytics"
 import { Metrics, countLabel } from "./IntelligenceCharts"
 import "./advancedIntelligence.css"
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
@@ -95,6 +95,25 @@ describe("assessment intelligence", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Event category" }), "authorization")
     expect(screen.queryByRole("link", { name: `Batch ${batch}` })).not.toBeInTheDocument()
     expect(screen.getByText(/initial approval/)).toBeVisible()
+  })
+
+  it("explains a reversed timeline range and recovers when its dates are corrected", async () => {
+    const fetch = fixtures()
+    vi.stubGlobal("fetch", fetch)
+    open("/timeline")
+    const link = () => screen.queryByRole("link", { name: `Batch ${batch}` })
+    expect(await screen.findByRole("link", { name: `Batch ${batch}` })).toBeVisible()
+    const requests = fetch.mock.calls.length
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-06-01" } })
+    const end = screen.getByLabelText("To date")
+    fireEvent.change(end, { target: { value: "2026-05-31" } })
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose an end date on or after the start date.")
+    expect(link()).not.toBeInTheDocument()
+    expect(screen.queryByText("No recorded activity matches this view.")).not.toBeInTheDocument()
+    fireEvent.change(end, { target: { value: "2026-06-01" } })
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(link()).toBeVisible()
+    expect(fetch).toHaveBeenCalledTimes(requests)
   })
 
   it("shows aggregate and sampled differences with both pinned revisions", async () => {

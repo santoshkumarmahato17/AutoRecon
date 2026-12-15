@@ -37,4 +37,17 @@ describe("dashboard navigation", () => {
     expect(await screen.findByRole("table", { name: "Audit records" })).toBeVisible()
     expect(screen.getByText("Local assessment data")).toBeVisible()
   })
+
+  it.each(["lowercase", "uppercase"])("resolves a %s UUID link to the canonical assessment", async (spelling) => {
+    const assessment = { ...firstAssessment, assessment_id: "abcdef12-0000-4000-8000-000000000001" }
+    const fetch = vi.fn(async (address: string) => Response.json(
+      new URL(address).pathname === "/api/assessments" ? assessmentPage([assessment]) : auditPage(assessment),
+    ))
+    vi.stubGlobal("fetch", fetch)
+    const id = spelling === "uppercase" ? assessment.assessment_id.toUpperCase() : assessment.assessment_id
+    mount(`/audit?overviewAssessment=${id}`)
+    expect(await screen.findByRole("table", { name: "Audit records" })).toBeVisible()
+    expect(screen.getByRole("combobox", { name: "Assessment" })).toHaveValue(assessment.assessment_id)
+    expect(new URL(fetch.mock.calls.at(-1)![0]).pathname).toBe(`/api/assessments/${assessment.assessment_id}/audit`)
+  })
 })
