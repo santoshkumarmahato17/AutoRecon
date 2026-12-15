@@ -27,7 +27,12 @@ from autorecon.dashboard_api.intelligence import (
     reported_day,
 )
 from autorecon.dashboard_api.repository import DashboardRepository
-from autorecon.dashboard_api.schemas import AssessmentSummary, PagingQuery, source_label
+from autorecon.dashboard_api.schemas import (
+    MAX_CALENDAR_DATES,
+    AssessmentSummary,
+    PagingQuery,
+    source_label,
+)
 
 ComparisonCategory = Literal["observations", "assets", "relationships"]
 Compatibility = Literal["same_revision", "equivalent_rules", "different_rules", "unavailable"]
@@ -62,7 +67,10 @@ class ComparisonQuery(PagingQuery):
 
     @model_validator(mode="after")
     def valid_range(self) -> Self:
-        EvidenceQuery.model_validate(self.model_dump(mode="json", include={"start", "end"}))
+        if self.start and self.end and not 0 <= (self.end - self.start).days < MAX_CALENDAR_DATES:
+            raise ValueError("Expected a range of at most 366 calendar dates.")
+        if self.end == date.max:
+            raise ValueError("End date exceeds the supported range.")
         return self
 
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import type { FormEvent } from "react"
+import { invalidDateRange, millisecondsPerDay } from "../components/DateRangeFilter"
 import { DetailFields } from "../components/DetailDrawer"
 import { ErrorState } from "../components/ErrorState"
 import { LoadingSkeleton } from "../components/LoadingSkeleton"
@@ -22,7 +23,10 @@ const sectionsForType: Record<ReportType, ReportSection[]> = {
 const requiredSection: Partial<Record<ReportType, ReportSection>> = { inventory: "evidence", comparison: "comparison", quality: "quality" }
 const defaults: ReportOptions = { type: "technical", start: "", end: "", sections: sectionsForType.technical,
   charts: true, details: true, comparison: "", page: 1 }
-const dayMs = 86_400_000
+const lastReportDay = "9999-12-30"
+const firstReportDay = "0001-01-01"
+// The API expands a single date to an inclusive 90-day window.
+const singleDateSpan = 89 * millisecondsPerDay
 const display = (value: unknown) => value == null ? "Unavailable" : typeof value === "object" ? JSON.stringify(value) : String(value)
 const humanize = (label: string) => label.replaceAll("_", " ")
 
@@ -147,8 +151,16 @@ export function ReportBuilder({ assessment, assessments, refreshVersion }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (draft.start && draft.end && (draft.start > draft.end || Date.parse(draft.end) - Date.parse(draft.start) > 365 * dayMs)) {
+    if (invalidDateRange(draft.start, draft.end)) {
       setIssue("Choose a chronological UTC date range of up to 366 calendar dates.")
+      return
+    }
+    if (draft.start && !draft.end && Date.parse(draft.start) + singleDateSpan > Date.parse(lastReportDay)) {
+      setIssue("Choose an earlier start date or enter an end date for the report.")
+      return
+    }
+    if (draft.end && !draft.start && Date.parse(draft.end) - singleDateSpan < Date.parse(firstReportDay)) {
+      setIssue("Choose a later end date or enter a start date for the report.")
       return
     }
     if (draft.sections.length === 0) { setIssue("Choose at least one report section."); return }
@@ -177,8 +189,8 @@ export function ReportBuilder({ assessment, assessments, refreshVersion }: {
           }}>
             {Object.entries(reportTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
-          <label>From date (UTC)<input type="date" max="9999-12-30" value={draft.start} onChange={(event) => update({ start: event.target.value })} /></label>
-          <label>To date (UTC)<input type="date" max="9999-12-30" value={draft.end} onChange={(event) => update({ end: event.target.value })} /></label>
+          <label>From date (UTC)<input type="date" min={firstReportDay} max={lastReportDay} value={draft.start} onChange={(event) => update({ start: event.target.value })} /></label>
+          <label>To date (UTC)<input type="date" min={firstReportDay} max={lastReportDay} value={draft.end} onChange={(event) => update({ end: event.target.value })} /></label>
           <label>Comparison assessment<select value={draft.comparison} onChange={(event) => {
             const comparison = event.target.value
             const selected = draft.sections.filter((name) => name !== "comparison")

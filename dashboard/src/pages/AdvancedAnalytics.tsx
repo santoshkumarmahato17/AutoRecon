@@ -2,6 +2,7 @@ import { useCallback, useState } from "react"
 import type { FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { invalidDateRange, millisecondsPerDay } from "../components/DateRangeFilter"
 import { DetailFields } from "../components/DetailDrawer"
 import { ErrorState } from "../components/ErrorState"
 import { LoadingSkeleton } from "../components/LoadingSkeleton"
@@ -30,7 +31,6 @@ const groups = { activity: "Evidence and assessment activity", quality: "Import 
 const colors = ["#5de2c5", "#a6bfff", "#fbbd80", "#e799cf", "#a9d884", "#c7b5ed"]
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 })
 const utcDay = (value: number) => new Date(value).toISOString().slice(0, 10)
-const millisecondsPerDay = 86_400_000
 
 function TrendPanel({ data }: { data: AnalyticsReport }) {
   const [group, setGroup] = useState<keyof typeof groups>("activity")
@@ -144,10 +144,6 @@ export function DateInputs({ start, end }: { start: string; end: string }) {
 
 export function dateRange(form: FormData) {
   return { start: String(form.get("start") ?? ""), end: String(form.get("end") ?? "") }
-}
-
-export function invalidDateRange(start: string, end: string) {
-  return Boolean(start && end && (start > end || Date.parse(end) - Date.parse(start) > 365 * millisecondsPerDay))
 }
 
 export function AdvancedAnalytics({ assessment, assessments, refreshVersion }: {

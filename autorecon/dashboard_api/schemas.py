@@ -24,6 +24,8 @@ AuditKind = Literal[
     "redirect",
     "hostname_import",
     "http_import",
+    "port_import",
+    "directory_import",
     "cleanup",
 ]
 AUDIT_KINDS = frozenset(get_args(AuditKind))
@@ -50,10 +52,38 @@ AUDIT_REASONS = (
         "conflicting_dns_evidence",
         "reachable",
         "retention_cleanup",
+        "port_observation_accepted",
+        "duplicate_port_observation",
+        "directory_observation_accepted",
+        "duplicate_directory_observation",
+        "assessment_mismatch",
+        "scope_revision_mismatch",
+        "target_mismatch",
+        "path_mismatch",
+        "invalid_path",
+        "invalid_target_url",
+        "invalid_json",
+        "missing_field",
+        "unsupported_field",
+        "invalid_directory_record",
+        "invalid_port_record",
+        "invalid_assessment_id",
+        "invalid_schema_version",
+        "invalid_scope_revision",
+        "invalid_port",
+        "invalid_protocol",
+        "invalid_state",
+        "invalid_source",
+        "invalid_observed_at",
+        "invalid_reported_status_code",
+        "invalid_reported_content_length",
+        "invalid_content_type",
+        "invalid_evidence_ref",
     }
 )
 PageNumber = Annotated[int, Field(ge=1, le=10_000)]
 PageSize = Annotated[int, Field(ge=1, le=100)]
+MAX_CALENDAR_DATES = 366
 
 
 def utc_text(value: datetime) -> str:

@@ -39,6 +39,20 @@ for (const width of [390, 1440]) {
     await table.getByRole("button", { name: "portal.example.test" }).click()
     await expect(page.getByRole("link", { name: "http:2" })).toHaveAttribute("href", new RegExp(secondAssessment.assessment_id))
     await page.getByRole("button", { name: "Close details" }).click()
+    await page.getByLabel("From date (UTC)").fill("2024-01-01")
+    await page.getByLabel("To date (UTC)").fill("2025-01-01")
+    const apply = page.getByRole("button", { name: "Apply comparison filters" })
+    await apply.click()
+    await expect(page.getByRole("alert")).toContainText("up to 366 days")
+    await page.getByLabel("To date (UTC)").fill("2024-12-31")
+    const request = page.waitForRequest((item) => {
+      const url = new URL(item.url())
+      return url.pathname.endsWith("/comparison") && url.searchParams.get("start") === "2024-01-01"
+        && url.searchParams.get("end") === "2024-12-31"
+    })
+    await apply.click()
+    await request
+    await expect(page.getByRole("alert")).toHaveCount(0)
     await verifyFit()
     if (process.env.PLAYWRIGHT_CAPTURE === "1") await page.screenshot({ path: info.outputPath("comparison.png"), fullPage: true })
     expect(outbound).toEqual([])

@@ -26,7 +26,8 @@ const formatTime = (value: string) => `${dateTime.format(new Date(value))} UTC`
 const kindLabels = {
   authorization: "Authorization", scope_revision: "Scope revision", target: "Target validation",
   dns: "DNS", peer: "Peer verification", redirect: "Redirect", hostname_import: "Hostname import",
-  http_import: "HTTP import", cleanup: "Cleanup", unrecognized: "Unrecognized",
+  http_import: "HTTP import", port_import: "Port import", directory_import: "Directory import",
+  cleanup: "Cleanup", unrecognized: "Unrecognized",
 } as const
 const decisionLabels = { allowed: "Allowed", denied: "Denied", unrecorded: "Unrecorded" } as const
 const formatReason = (reason: AuditEvent["reason"]) => reason === "unrecognized" ? "Unrecognized" : reason

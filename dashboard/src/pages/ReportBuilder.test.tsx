@@ -78,6 +78,23 @@ describe("report builder", () => {
     expect(requests.at(-1)?.searchParams.get("comparison")).toBe(secondAssessment.assessment_id)
   })
 
+  it.each([
+    ["From", "9999-10-03", "9999-10-02", "start", "earlier start date"],
+    ["To", "0001-03-30", "0001-03-31", "end", "later end date"],
+  ])("validates the implicit 90-day report window for a single %s date", async (label, invalid, valid, parameter, hint) => {
+    const requests = open()
+    const date = await screen.findByLabelText(`${label} date (UTC)`)
+    const preview = screen.getByRole("button", { name: "Preview report" })
+    fireEvent.change(date, { target: { value: invalid } })
+    fireEvent.click(preview)
+    expect(screen.getByRole("alert")).toHaveTextContent(hint)
+    expect(requests.some((url) => url.pathname.endsWith("/report"))).toBe(false)
+    fireEvent.change(date, { target: { value: valid } })
+    fireEvent.click(preview)
+    expect(await screen.findByRole("heading", { name: "Report preview" })).toBeVisible()
+    expect(requests.at(-1)?.searchParams.get(parameter)).toBe(valid)
+  })
+
   it("refuses a preview bound to another assessment", async () => {
     open(true)
     fireEvent.click(await screen.findByRole("button", { name: "Preview report" }))

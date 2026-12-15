@@ -54,7 +54,7 @@ export function App() {
   const showAudit = location.pathname === "/audit"
   const showSystem = location.pathname === "/system"
   const selectedView = intelligenceView(location.pathname)
-  const selectedAssessmentId = parameters.get("overviewAssessment")
+  const selectedAssessmentId = parameters.get("overviewAssessment")?.toLowerCase()
   const initialBatch = parameters.get("intelBatch") ?? undefined
   const initialRecord = parameters.get("intelRecord") ?? undefined
   const initialEvidence = initialRecord ? {

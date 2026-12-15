@@ -48,7 +48,8 @@ const assessment = object({
 
 // Mirror the read endpoint's query allowlists. Unknown stored codes are redacted by FastAPI.
 export const auditKinds = [
-  "authorization", "scope_revision", "target", "dns", "peer", "redirect", "hostname_import", "http_import", "cleanup",
+  "authorization", "scope_revision", "target", "dns", "peer", "redirect", "hostname_import", "http_import",
+  "port_import", "directory_import", "cleanup",
 ] as const
 export const auditDecisions = ["allowed", "denied", "unrecorded"] as const
 export const auditReasons = [
@@ -60,6 +61,13 @@ export const auditReasons = [
   "operator_acknowledgement_required", "outside_parent_domain", "outside_scope", "peer_mismatch", "reachable",
   "retention_cleanup", "scope_changed", "scope_revision_changed", "timeout", "tls_expired", "tls_invalid",
   "unapproved_address", "unapproved_destination", "unapproved_origin", "unverifiable_peer",
+  "port_observation_accepted", "duplicate_port_observation", "directory_observation_accepted",
+  "duplicate_directory_observation", "assessment_mismatch", "scope_revision_mismatch", "target_mismatch",
+  "path_mismatch", "invalid_path", "invalid_target_url", "invalid_json", "missing_field", "unsupported_field",
+  "invalid_directory_record", "invalid_port_record", "invalid_assessment_id", "invalid_schema_version",
+  "invalid_scope_revision", "invalid_port", "invalid_protocol", "invalid_state", "invalid_source",
+  "invalid_observed_at", "invalid_reported_status_code", "invalid_reported_content_length",
+  "invalid_content_type", "invalid_evidence_ref",
 ] as const
 
 function auditCode<T extends string>(known: readonly T[]): Decoder<T | "unrecognized"> {
