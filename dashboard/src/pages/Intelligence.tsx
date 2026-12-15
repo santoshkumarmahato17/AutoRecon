@@ -166,6 +166,7 @@ function Timeline({ data }: { data: Intelligence }) {
   const [outcome, setOutcome] = useState("")
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
+  const reversedDates = Boolean(from && to && from > to)
   const categories = [...new Set(data.timeline.map((item) => item.category))].sort()
   const outcomes = [...new Set(data.timeline.flatMap((item) => item.outcome ? [item.outcome] : []))].sort()
   const entries = data.timeline.filter((item) => {
@@ -180,8 +181,9 @@ function Timeline({ data }: { data: Intelligence }) {
     </select></label><label>Event outcome<select value={outcome} onChange={(event) => setOutcome(event.target.value)}>
       <option value="">All outcomes</option>{outcomes.map((value) => <option key={value} value={value}>{label(value)}</option>)}
     </select></label><label>From date<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-    <label>To date<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label></div>
-    <Events entries={entries} assessmentId={data.assessment_id} />
+    <label>To date<input type="date" value={to} aria-invalid={reversedDates} onChange={(event) => setTo(event.target.value)} /></label></div>
+    {reversedDates ? <p className="chart-empty" role="alert">Choose an end date on or after the start date.</p>
+      : <Events entries={entries} assessmentId={data.assessment_id} />}
   </section>
 }
 

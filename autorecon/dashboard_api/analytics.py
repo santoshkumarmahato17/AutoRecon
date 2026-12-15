@@ -30,7 +30,13 @@ from autorecon.dashboard_api.intelligence import (
     reported_day,
 )
 from autorecon.dashboard_api.repository import DashboardRepository
-from autorecon.dashboard_api.schemas import AssessmentSummary, Page, PagingQuery, source_label
+from autorecon.dashboard_api.schemas import (
+    MAX_CALENDAR_DATES,
+    AssessmentSummary,
+    Page,
+    PagingQuery,
+    source_label,
+)
 
 _EVIDENCE_KEYS = {
     "hostname": "hostnames",
@@ -75,7 +81,7 @@ class AnalyticsQuery(PagingQuery):
                 self.start = self.end - span
         except OverflowError:
             raise ValueError("Date range exceeds supported dates.") from None
-        if self.start and self.end and not 0 <= (self.end - self.start).days <= 365:
+        if self.start and self.end and not 0 <= (self.end - self.start).days < MAX_CALENDAR_DATES:
             raise ValueError("Expected a range of at most 366 calendar dates.")
         if self.end == date.max:
             raise ValueError("End date exceeds supported dates.")

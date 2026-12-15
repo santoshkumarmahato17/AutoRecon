@@ -81,6 +81,19 @@ def test_comparison_uses_pinned_rules_and_supporting_record(assessment_evidence:
     assert sha256(case.path.read_bytes()).digest() == unchanged
 
 
+def test_comparison_caps_inclusive_calendar_dates_over_leap_year(
+    assessment_evidence: Evidence,
+) -> None:
+    case = assessment_evidence
+    path = f"/api/intelligence/{case.first}/comparison"
+    params = {"comparison": str(case.second), "start": "2024-01-01"}
+    with make_client(case.path) as client:
+        assert client.get(path, params=params | {"end": "2024-12-31"}).status_code == 200
+        response = client.get(path, params=params | {"end": "2025-01-01"})
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "invalid_input"
+
+
 def test_comparison_exposes_incompatible_scope(assessment_evidence: Evidence) -> None:
     case = assessment_evidence
     store = ScopeReview(case.path, clock=lambda: case.now)
