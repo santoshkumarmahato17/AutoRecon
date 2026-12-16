@@ -30,3 +30,11 @@ This release candidate preserves AutoRecon's offline, scope-governed evidence wo
 - Verified frontend runtime: Node.js 22.
 - Verified browser smoke: Chromium.
 - Windows is the packaging validation target.
+
+## Local artifacts
+
+- `dist/autorecon-1.0.0rc1-py3-none-any.whl`
+- `dist/autorecon-1.0.0rc1.tar.gz`
+- `dist/SHA256SUMS.txt`
+
+Verified wheel installation and disposable database migration/verification passed in a separate Python 3.12.10 environment.
