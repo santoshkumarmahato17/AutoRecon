@@ -1,8 +1,10 @@
 # AutoRecon
 
+**Release candidate: `1.0.0-rc.1`**
+
 **Offline, scope-governed assessment evidence management, reporting, and local inspection.**
 
-AutoRecon (`0.1.0`) is a Python CLI, SQLite repository, reporting engine, and optional loopback web dashboard for managing security assessment evidence **offline**. Rather than performing live network reconnaissance or target probing, AutoRecon enforces explicit authorization and immutable scope revisions over supplied evidence—importing hostname, HTTP, TCP port, and directory observations into a local SQLite database, producing tamper-evident multi-format report bundles, and exposing a strictly read-only local browser UI for review.
+AutoRecon (`1.0.0-rc.1`) is a Python CLI, SQLite repository, reporting engine, and optional loopback web dashboard for managing security assessment evidence **offline**. Rather than performing live network reconnaissance or target probing, AutoRecon enforces explicit authorization and immutable scope revisions over supplied evidence—importing hostname, HTTP, TCP port, and directory observations into a local SQLite database, producing tamper-evident multi-format report bundles, and exposing a strictly read-only local browser UI for review.
 
 ---
 
@@ -58,6 +60,45 @@ AutoRecon is built around six core objectives:
 ---
 
 ## Architecture & Components
+
+### Architecture diagram
+
+```mermaid
+flowchart LR
+    Operator[Authorized operator] --> CLI[AutoRecon CLI]
+    Evidence[Supplied evidence files] --> Import[Offline bounded import]
+    CLI --> Scope[Scope and approval policy]
+    Import --> Scope
+    Scope --> SQLite[(Rollback-journal SQLite)]
+    SQLite --> Reports[JSON / CSV / HTML / PDF]
+    SQLite -->|mode=ro| API[Loopback FastAPI]
+    API --> UI[React dashboard]
+    SQLite --> Backup[Verified backup / restore]
+```
+
+### Assessment workflow
+
+```mermaid
+sequenceDiagram
+    participant Operator
+    participant CLI
+    participant Scope as Pinned scope
+    participant DB as SQLite
+    participant Dashboard
+    Operator->>Scope: Approve and open assessment
+    Operator->>CLI: Supply local evidence file
+    CLI->>Scope: Recheck target, revision, and approval window
+    alt Evidence allowed
+        CLI->>DB: Transactional import with audit event
+        DB-->>CLI: Import result
+    else Evidence denied
+        CLI-->>Operator: Bounded rejection summary
+    end
+    Operator->>CLI: Generate report snapshot
+    CLI->>DB: One read transaction
+    CLI-->>Operator: Report files and SHA-256 manifest
+    Dashboard->>DB: Read-only loopback query
+```
 
 ```mermaid
 flowchart LR
@@ -157,7 +198,7 @@ autorecon config validate
 | Command | Purpose |
 |---|---|
 | `autorecon` | Display the startup banner, initialize logging, and prepare `results_dir`. |
-| `autorecon --version` / `version` | Print installed package version (`0.1.0`). |
+| `autorecon --version` / `version` | Print installed package version (`1.0.0rc1`). |
 | `autorecon tools` | Check local availability and versions of `subfinder`, `httpx`, and `nmap`. |
 | `autorecon config show` / `validate` | Print redacted effective settings or validate configuration and paths. |
 | `autorecon scan --target <target> --dry-run` | Perform offline target syntax, configuration, and output path preflight. |
@@ -341,6 +382,26 @@ To run Playwright viewport/browser checks (uses Chromium or `PLAYWRIGHT_CHANNEL=
 ```powershell
 npm.cmd --prefix dashboard run test:browser
 ```
+
+GitHub Actions runs the Windows Python and dashboard quality gates on pushes and pull requests.
+
+---
+
+## Screenshots and Demo
+
+The repository does not include production screenshots or real assessment screenshots. Prepare demonstrations with synthetic, clearly labeled data using [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md). Dashboard screenshots must show only disposable fixtures and must not expose real hosts, credentials, database paths, or customer evidence.
+
+---
+
+## Release Status
+
+The proposed pre-release is `1.0.0-rc.1`. Phase 20 classified the project **Beta ready** and did not support an automatic promotion to stable `1.0.0`. See [Phase 20 audit](docs/PHASE_20_AUDIT.md), [final release readiness](docs/FINAL_RELEASE_READINESS.md), and [v1 release checklist](docs/V1_RELEASE_CHECKLIST.md).
+
+---
+
+## License and Responsible Use
+
+No project license has been selected in the repository. Do not redistribute or publish packages until the owner confirms the license. Review [docs/LICENSE_STATUS.md](docs/LICENSE_STATUS.md) for dependency, external-tool, authorized-use, and disclosure considerations.
 
 ---
 

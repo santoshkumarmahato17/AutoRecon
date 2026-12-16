@@ -1,4 +1,4 @@
-# AutoRecon 0.1.0 release candidate notes
+# AutoRecon 1.0.0-rc.1 release candidate notes
 
 This candidate packages the offline assessment CLI, database maintenance, and assessment reporting. The repository contains the optional local dashboard frontend, built separately with npm. The [Phase 11 audit](PHASE_11_AUDIT.md) records the verification and release recommendation.
 
