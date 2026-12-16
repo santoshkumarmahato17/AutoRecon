@@ -20,6 +20,10 @@ htmlcov/
 *.pem
 *.key
 credentials.json
+coverage.json
+playwright-report/
+test-results/
+*.wheelhouse/
 /results/*
 !/results/.gitkeep
 /logs/*

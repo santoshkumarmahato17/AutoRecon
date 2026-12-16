@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.1
+
+- Marked the 1.0 release process as a release candidate without changing Beta-ready Phase 20 status.
+- Added deterministic dashboard Vitest configuration for Windows/release verification.
+- Added Python and npm dependency audit evidence and local packaging/release documentation.
+- Prepared reproducible Windows installation, v1 release checklist, demonstration, and release-process guides.
+- Preserved the offline-only evidence model; no live reconnaissance capability is claimed.
+
 ## 0.1.0 release candidate
 
 - Added versioned SQLite assessment storage with migration, integrity checks, snapshot backup, and guarded restore.

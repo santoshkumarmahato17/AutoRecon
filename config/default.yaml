@@ -1,5 +1,5 @@
 app_name: AutoRecon
-app_version: "0.1.0"
+app_version: "1.0.0rc1"
 log_level: INFO
 default_timeout: 10
 max_workers: 4
